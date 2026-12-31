@@ -1,0 +1,1626 @@
+import { Player, extract, detect } from "./media";
+import React, { useState as state, useEffect } from "react";
+
+import QR from "qrcode";
+import L from "./lang";
+import {
+  Activity,
+  Home,
+  CalendarDays,
+  Target,
+  TrendingUp,
+  UserRound,
+  Users,
+  MessagesSquare,
+  Briefcase,
+  FileText,
+  Folder,
+  Settings,
+  Shield,
+  GraduationCap,
+  Heart,
+  Wallet,
+  Bell,
+  Plus,
+  Menu,
+  X,
+  Globe,
+  Clock,
+  MapPin,
+  Trophy,
+  Medal,
+  Check,
+  Archive,
+  Download,
+  Printer,
+  Pencil,
+  Star,
+  ClipboardList,
+  Building2,
+  BarChart3,
+  Flag,
+  CheckCircle2,
+  Search,
+  Send,
+  Lock,
+  ChevronDown,
+  Repeat,
+  Sun,
+  Moon,
+  Flame,
+} from "lucide-react";
+const $ = document.documentElement,
+  id = () => crypto.randomUUID(),
+  day = (n = 0) => {
+    let d = new Date();
+    d.setDate(d.getDate() + n);
+    return [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, "0"),
+      String(d.getDate()).padStart(2, "0"),
+    ].join("-");
+  },
+  stamp = (r) => r.date + "T" + (r.time || "23:59"),
+  soon = (r) => new Date(stamp(r)) >= new Date(),
+  sort = (a, b) => stamp(a).localeCompare(stamp(b)),
+  avg = (a) =>
+    a.length
+      ? (a.reduce((s, n) => s + Number(n), 0) / a.length).toFixed(1)
+      : "—";
+const axes = [
+    "Technique",
+    "Physique",
+    "Tactique",
+    "Mental",
+    "Régularité",
+    "Professionnalisme",
+  ],
+  tasks = [
+    "Précision des passes",
+    "Endurance",
+    "Lecture du jeu",
+    "Concentration",
+    "Assiduité",
+    "Ponctualité",
+  ];
+const nav = {
+  home: ["Tableau de bord", Home],
+  cv: ["Passeport", UserRound],
+  perf: ["Performances", BarChart3],
+  event: ["Planning", CalendarDays],
+  goal: ["Objectifs", Target],
+  axis: ["Progression", TrendingUp],
+  career: ["Carrière", Medal],
+  doc: ["Documents", Folder],
+  deal: ["Contrats", FileText],
+  cash: ["Finances", Wallet],
+  offer: ["Offres", Briefcase],
+  apply: ["Candidatures", ClipboardList],
+  msg: ["Messages", MessagesSquare],
+  team: ["Sportifs", Users],
+  club: ["Clubs", Building2],
+  school: ["Formation", GraduationCap],
+  family: ["Famille", Heart],
+  admin: ["Administration", Shield],
+  prefs: ["Paramètres", Settings],
+  report: ["Bilans", Activity],
+  archive: ["Archives", Archive],
+  alerts: ["Notifications", Bell],
+  scout: ["Scouting", Star],
+};
+const groups = {
+  "Mon espace": "home cv perf event goal axis report",
+  Gestion: "career doc deal cash",
+  Réseau: "offer apply msg team club scout school family admin",
+};
+const roles = [
+    "Sportif",
+    "Agent",
+    "Club",
+    "Entraîneur",
+    "Parent",
+    "Administrateur",
+  ],
+  sports = ["Football", "Basketball"],
+  pos = ["Milieu central", "Attaquant", "Gardien", "Défenseur"],
+  colors = ["#05846c", "#537bdb", "#e58940", "#aa6fc5"];
+const sample = () => {
+  let people = ["Yanis Diallo", "Lucas Martin", "Ilyas Bennani"].map(
+    (name, i) => ({
+      name,
+      id: id(),
+      sport: sports[0],
+      position: pos[i],
+      club: ["FC Horizon", "AS Atlas", "FC Horizon"][i],
+      country: "France",
+      status: "Majeur",
+      share: i ? "Privé" : "Visible",
+    }),
+  );
+  let rows = [],
+    add = (kind, title, v = {}, who = people[0].id) =>
+      rows.push({ kind, title, id: id(), who, date: day(), ...v });
+  [6.1, 6.8, 6.5, 7.6, 7.1, 8.2, 7.8, 8.6].forEach((rating, i) =>
+    add(
+      "perf",
+      [
+        "AS Atlas",
+        "FC Union",
+        "Racing Sud",
+        "Olympique Nord",
+        "FC Azur",
+        "AS Lyon",
+        "AC Paris",
+        "FC Riviera",
+      ][i],
+      {
+        rating,
+        date: day(-51 + i * 7),
+        type: "Match",
+        goals: [0, 1, 1, 0, 1, 2, 0, 1][i],
+        assists: [1, 0, 2, 1, 0, 1, 2, 1][i],
+        minutes: 90,
+      },
+    ),
+  );
+  [
+    "Entraînement collectif",
+    "FC Horizon  –  AS Atlas",
+    "Bilan mensuel",
+  ].forEach((t, i) =>
+    add("event", t, {
+      type: ["Entraînement", "Match", "Réunion"][i],
+      date: day(1 + i * 2),
+      time: ["10:30", "16:00", "09:00"][i],
+      place: i === 1 ? "Stade municipal" : "Terrain principal",
+    }),
+  );
+  [82, 76, 84, 78, 89, 92].forEach((level, i) =>
+    add("axis", axes[i], { level, target: 95 }),
+  );
+  ["Précision des passes", "Endurance", "Concentration"].forEach((title, i) =>
+    add("goal", title, { progress: [80, 65, 50][i], date: day(12 + i * 7) }),
+  );
+  add("career", "Coupe régionale", { type: "Palmarès", date: day(-120) });
+  add("club", "AS Atlas", { status: "Vérifié", country: "France" });
+  add("offer", "AS Atlas", {
+    sport: "Football",
+    position: "Milieu central",
+    type: "Essai",
+    status: "Active",
+    date: day(30),
+    place: "Lyon",
+  });
+  return { people, rows, log: [] };
+};
+const common = { title: "Titre", date: "Date", body: "Description" },
+  schema = {
+    cv: {
+      name: "Nom complet",
+      sport: sports,
+      position: pos,
+      club: "Club",
+      country: "Nationalité",
+      height: "Taille",
+      weight: "Poids",
+      email: "Adresse e-mail",
+      status: ["Majeur", "Mineur"],
+      share: ["Privé", "Visible"],
+      body: "Parcours",
+    },
+    perf: {
+      title: "Match",
+      date: "Date",
+      type: ["Match", "Entraînement"],
+      rating: "Note",
+      minutes: "Minutes jouées",
+      goals: "Buts",
+      assists: "Passes décisives",
+      body: "Observations",
+    },
+    event: {
+      title: "Titre",
+      type: [
+        "Entraînement",
+        "Match",
+        "Essai",
+        "Réunion",
+        "Rendez-vous médical",
+        "Évaluation",
+      ],
+      date: "Date",
+      time: "Heure",
+      place: "Lieu",
+      body: "Détails",
+    },
+    goal: {
+      title: "Objectif",
+      date: "Échéance",
+      progress: "Progression",
+      body: "Points de contrôle",
+    },
+    axis: {
+      title: axes,
+      level: "Niveau actuel",
+      target: "Cible",
+      body: "Observations",
+    },
+    career: {
+      type: [
+        "Parcours",
+        "Palmarès",
+        "Diplôme",
+        "Transfert",
+        "Blessure",
+        "Reprise",
+        "Reconversion",
+        "Partenaire",
+      ],
+      ...common,
+    },
+    doc: {
+      type: [
+        "Rapport",
+        "Vidéos",
+        "Diplôme",
+        "Mandat",
+        "Facture",
+        "Contrats",
+        "Dossier médical",
+        "Autorisation",
+      ],
+      ...common,
+      file: "Fichier",
+    },
+    deal: {
+      title: "Nom",
+      type: ["Mandat", "Club", "Sponsor", "Agent", "Transfert"],
+      start: "Date de début",
+      date: "Date de fin",
+      amount: "Montant en euros",
+      status: ["En discussion", "Signé", "Terminé"],
+      body: "Détails",
+    },
+    cash: {
+      title: "Titre",
+      type: [
+        "Salaire",
+        "Prime",
+        "Commission",
+        "Facture",
+        "Revenus",
+        "Dépenses",
+      ],
+      amount: "Montant en euros",
+      date: "Date",
+      body: "Description",
+    },
+    club: {
+      title: "Nom du club",
+      country: "Pays",
+      email: "Adresse e-mail",
+      body: "Observations",
+    },
+    offer: {
+      title: "Choisir un club",
+      sport: sports,
+      position: pos,
+      type: ["Essai", "Match", "Formation", "Sponsor", "Transfert"],
+      date: "Échéance",
+      place: "Lieu",
+      status: ["Active", "En pause", "Fermée"],
+      body: "Description",
+    },
+    msg: { title: "Destinataire", body: "Contenu" },
+    scout: { ...common, rating: "Note", place: "Club" },
+    school: {
+      title: "Équipe",
+      type: ["Présence", "Scolarité", "Évaluation", "Diplôme", "Formation"],
+      date: "Date",
+      status: ["Présent", "Absent", "À faire", "Terminé"],
+      body: "Résultat",
+    },
+    family: {
+      title: "Responsable légal",
+      date: "Date",
+      type: ["Autorisation parentale", "Demande de contact", "Dossier"],
+      status: ["En attente", "Autorisé", "Refusée"],
+      body: "Détails",
+    },
+  };
+const num = {
+  amount: 1e9,
+  progress: 100,
+  rating: 10,
+  goals: 200,
+  assists: 200,
+  minutes: 300,
+  height: 260,
+  weight: 300,
+  level: 100,
+  target: 100,
+};
+const saveFile = (body, name, type) => {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([body], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+};
+const ics = (rows) =>
+  saveFile(
+    [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//SportCare//PRO//FR",
+      ...rows.flatMap((r) => [
+        "BEGIN:VEVENT",
+        "UID:" + r.id + "@sportcare",
+        "DTSTAMP:" + new Date().toISOString().replace(/[-:]|\.\d+/g, ""),
+        "DTSTART:" + stamp(r).replace(/[-:]/g, "") + "00",
+        "SUMMARY:" + r.title.replace(/[\r\n]/g, " ").replace(/[,;\\]/g, "\\$&"),
+        "END:VEVENT",
+      ]),
+      "END:VCALENDAR",
+    ].join("\r\n"),
+    "SportCare.ics",
+    "text/calendar",
+  );
+let rev = '"new"';
+export function App() {
+  const [data, set] = state(null),
+    [lang, language] = state(localStorage.lang || "fr"),
+    [tab, page] = state("home"),
+    [who, pick] = state(""),
+    [role, as] = state("Sportif"),
+    [modal, edit] = state(null),
+    [busy, wait] = state(false),
+    [error, fail] = state(""),
+    [menu, toggle] = state(false),
+    [query, search] = state(""),
+    [filter, select] = state(""),
+    [qr, code] = state(""),
+    [dark, mode] = state(localStorage.dark === "true"),
+    [period, season] = state(""),
+    [question, ask] = state(0),
+    [tick, refresh] = state(0);
+  const t = (k) => L[k]?.[["en", "es", "pt", "ar"].indexOf(lang)] || k,
+    fmt = (d, opt = { day: "numeric", month: "short" }) =>
+      new Date(d + "T12:00").toLocaleDateString(lang, opt);
+  $.dir = lang === "ar" ? "rtl" : "ltr";
+  $.lang = lang;
+  $.className = dark ? "dark" : "";
+  useEffect(() => {
+    fetch("/data")
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        rev = r.headers.get("etag");
+        set((await r.json()) || sample());
+      })
+      .catch(() => fail("Connexion indisponible"));
+    let timer = setInterval(() => refresh((x) => x + 1), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const person =
+    data?.people.find((x) => x.id === (who || data.selected)) ||
+    data?.people[0];
+  useEffect(() => {
+    if (person)
+      QR.toDataURL(
+        [person.name, t(person.sport), t(person.position), person.club].join(
+          " • ",
+        ),
+        { margin: 1 },
+      ).then(code);
+  }, [person, lang]);
+  if (!data)
+    return (
+      <center style={{ padding: 80 }}>
+        SportCare Pro ·{" "}
+        {error ? (
+          <button onClick={() => location.reload()}>{t("Réessayer")}</button>
+        ) : (
+          "…"
+        )}
+      </center>
+    );
+  const go = (k) => {
+    page(k);
+    toggle(false);
+    search("");
+    select("");
+    season("");
+    fail("");
+    window.scrollTo(0, 0);
+  };
+  const choose = (x) => {
+    pick(x);
+    go("home");
+  };
+  const rows = data.rows.filter(
+      (r) =>
+        !r.archive &&
+        (r.who === person.id || ["club", "offer"].includes(r.kind)),
+    ),
+    list = (k) => rows.filter((r) => r.kind === k),
+    clubs = list("club"),
+    verified = (x) =>
+      clubs.some((c) => c.title === x && c.status === "Vérifié"),
+    matches = list("perf")
+      .filter(
+        (r) => r.type === "Match" && (!period || r.date.startsWith(period)),
+      )
+      .sort(sort),
+    sum = (k) => matches.reduce((s, r) => s + Number(r[k] || 0), 0),
+    events = list("event").filter(soon).sort(sort),
+    goals = list("goal").filter((r) => r.progress < 100),
+    levels = axes.map(
+      (a) =>
+        list("axis")
+          .filter((x) => x.title === a)
+          .sort((a, b) => sort(b, a))[0],
+    ),
+    score = avg(levels.filter(Boolean).map((r) => r.level)),
+    alerts = rows.filter(
+      (r) =>
+        ["goal", "deal", "event", "offer"].includes(r.kind) &&
+        r.date <= day(7) &&
+        soon(r) &&
+        r.progress !== 100 &&
+        r.status !== "Terminé",
+    ),
+    basket = person.sport === "Basketball";
+  async function save(next, label) {
+    if (busy) return;
+    wait(true);
+    fail("");
+    next.selected =
+      next.people.find((x) => x.id === person.id)?.id || next.people[0].id;
+    next.log = [{ date: new Date().toISOString(), label }, ...data.log].slice(
+      0,
+      250,
+    );
+    try {
+      let r = await fetch("/data", {
+        method: "PUT",
+        body: JSON.stringify(next),
+        headers: {
+          "x-sportcare": "1",
+          "if-match": rev,
+          "content-type": "application/json",
+        },
+      });
+      if (!r.ok)
+        throw Error(
+          r.status === 409
+            ? "Conflit de version. Rechargez la page."
+            : "Sauvegarde impossible",
+        );
+      rev = r.headers.get("etag");
+      set(next);
+      edit(null);
+      return true;
+    } catch (e) {
+      fail(e.message || "Sauvegarde impossible");
+    } finally {
+      wait(false);
+    }
+  }
+  const store = (...items) =>
+    save(
+      {
+        ...data,
+        rows: [
+          ...items,
+          ...data.rows.filter((x) => !items.some((y) => x.id === y.id)),
+        ],
+      },
+      nav[items[0].kind][0],
+    );
+  function open(kind = tab, r = {}) {
+    fail("");
+    edit({ kind, date: day(), who: person.id, ...r });
+  }
+  async function submit(e) {
+    e.preventDefault();
+    let f = new FormData(e.currentTarget),
+      v = { ...modal, id: modal.id || id() };
+    for (let [k, x] of f) {
+      if (k === "file") {
+        if (!x.size) continue;
+        if (x.size > 25000000)
+          return fail("Le fichier doit faire moins de 25 Mo.");
+        let path = "/files/" + id();
+        wait(true);
+        try {
+          let r = await fetch(path, {
+            method: "PUT",
+            headers: { "x-sportcare": "1" },
+            body: x,
+          });
+          if (!r.ok) throw Error();
+          v.file = path;
+          v.filename = x.name;
+          v.clips = [];
+          if (x.name.toLowerCase().endsWith(".pdf") && v.type === "Rapport") {
+            try {
+              let contents = await extract(x);
+              v.body =
+                (v.body || "") + "\n" + (contents || t("Aucun résultat"));
+            } catch {
+              v.body = (v.body || "") + "\n" + t("Indisponible");
+            }
+          }
+          if (x.name.toLowerCase().endsWith(".txt"))
+            v.body = (v.body || "") + "\n" + (await x.text()).slice(0, 6000);
+        } catch {
+          return fail("Sauvegarde impossible");
+        } finally {
+          wait(false);
+        }
+      } else v[k] = k in num ? Number(x) : x.trim();
+    }
+    if (v.start > v.date) return fail("Date de fin");
+    if (v.kind === "cv") {
+      if (v.status === "Mineur") v.share = "Privé";
+      let ok = await save(
+        {
+          ...data,
+          people: modal.id
+            ? data.people.map((p) => (p.id === v.id ? v : p))
+            : [...data.people, v],
+        },
+        "Profil",
+      );
+      if (ok) pick(v.id);
+      return;
+    }
+    if (
+      v.kind === "goal" &&
+      (v.body !== modal.body || modal.progress !== v.progress)
+    )
+      v.checked = [];
+    if (
+      v.kind === "club" &&
+      (!modal.id || v.title !== modal.title || v.email !== modal.email)
+    )
+      v.status = "Non vérifié";
+    if (v.kind === "offer" && !verified(v.title))
+      return fail("Vérification en attente");
+    await store(v);
+  }
+  function plan() {
+    let todo = levels
+      .map((a, i) =>
+        a && a.level < a.target && !goals.some((g) => g.title === tasks[i])
+          ? {
+              kind: "goal",
+              title: tasks[i],
+              who: person.id,
+              id: id(),
+              progress: 0,
+              date: day(14 + i * 2),
+              body: [
+                t("Séance de travail") + " · " + t(tasks[i]),
+                t("Évaluation") + " · " + a.level + " / " + a.target,
+                t("Bilan"),
+              ].join("\n"),
+            }
+          : null,
+      )
+      .filter(Boolean);
+    if (todo.length) store(...todo).then((ok) => ok && go("goal"));
+    else go("goal");
+  }
+  const btn = (label, action, I = Plus, cls = "primary") => (
+    <button className={cls} disabled={busy} onClick={action}>
+      <I size={17} />
+      {t(label)}
+    </button>
+  );
+  const empty = <p className="empty">{t("Aucun élément")}</p>;
+  const row = (r, i) => {
+    const [key, I] = nav[r.kind],
+      done = r.progress === 100;
+    const checks =
+      r.kind === "goal" && r.body
+        ? r.body.split("\n").filter((x) => x.trim())
+        : [];
+    const suggested =
+      r.kind === "doc" && r.type === "Rapport"
+        ? detect(r.body || "", axes, L)
+        : [];
+    return (
+      <article key={r.id} className="row">
+        <i style={{ color: colors[i % 4] }}>
+          <I />
+        </i>
+        <div className="grow">
+          <strong>{t(r.title)}</strong>
+          <small>
+            {[
+              r.type && t(r.type),
+              r.date && fmt(r.date),
+              r.time,
+              r.place && t(r.place),
+              r.status && t(r.status),
+              r.position && t(r.position),
+              r.sport && t(r.sport),
+              r.amount != null && r.amount + " €",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
+          {checks.length > 0 && (
+            <div className="checks">
+              {checks.map((x, j) => {
+                let checked = r.checked || [],
+                  on = done || checked.includes(j);
+                return (
+                  <button
+                    key={j}
+                    className={on ? "done" : ""}
+                    aria-pressed={on}
+                    onClick={() => {
+                      let current = done ? checks.map((_, k) => k) : checked;
+                      let values = on
+                        ? current.filter((k) => j !== k)
+                        : [...current, j];
+                      store({
+                        ...r,
+                        checked: values,
+                        progress: Math.round(
+                          (100 * values.length) / checks.length,
+                        ),
+                      });
+                    }}
+                  >
+                    {on ? <Check /> : <Target />}
+                    {x}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {suggested.length > 0 && (
+            <div className="checks">
+              <small>{t("Repères détectés")}</small>
+              {suggested.map((x) => (
+                <button
+                  key={x.title}
+                  onClick={() =>
+                    open("axis", {
+                      ...x,
+                      target: 100,
+                      body: t("Source") + " · " + r.title,
+                    })
+                  }
+                >
+                  {t(x.title)} · {x.level}/100 · {t("Évaluer")}
+                </button>
+              ))}
+            </div>
+          )}
+          {r.filename && /\.(mp4|webm)$/i.test(r.filename) && (
+            <Player r={r} t={t} store={store} />
+          )}
+          {!checks.length && r.body && <p className="wrap">{r.body}</p>}
+          {r.progress != null && <progress value={r.progress} max="100" />}
+          {r.file && (
+            <a href={r.file} download={r.filename}>
+              {r.filename}
+            </a>
+          )}
+        </div>
+        {r.rating != null && <b className="badge">{r.rating}/10</b>}
+        {r.level != null && (
+          <b>
+            {r.level} / {r.target}
+          </b>
+        )}
+        {r.kind === "goal" && (
+          <>
+            <b>{r.progress}%</b>
+            {!done &&
+              btn(
+                "Terminé",
+                () => store({ ...r, progress: 100 }),
+                Check,
+                "soft",
+              )}
+          </>
+        )}
+        {r.kind === "club" &&
+          role === "Administrateur" &&
+          r.status !== "Vérifié" &&
+          btn("Vérifier", () => store({ ...r, status: "Vérifié" }), Check)}
+        {r.kind === "offer" &&
+          r.status === "Active" &&
+          soon(r) &&
+          verified(r.title) &&
+          r.sport === person.sport &&
+          person.status === "Majeur" &&
+          person.share === "Visible" &&
+          !list("apply").some((a) => a.offer === r.id) &&
+          btn(
+            "Postuler",
+            () =>
+              store({
+                kind: "apply",
+                id: id(),
+                date: day(),
+                who: person.id,
+                title: r.title,
+                status: "En attente",
+                offer: r.id,
+              }),
+            Send,
+          )}
+        {r.kind === "apply" &&
+          r.status === "En attente" &&
+          ["Club", "Administrateur"].includes(role) &&
+          ["Acceptée", "Refusée"].map((x) => (
+            <button key={x} onClick={() => store({ ...r, status: x })}>
+              {t(x)}
+            </button>
+          ))}
+        {r.kind === "apply" &&
+          r.status === "Acceptée" &&
+          btn(
+            "Proposer un essai",
+            () =>
+              open("event", {
+                title: r.title,
+                type: "Essai",
+                date: day(1),
+                time: "10:00",
+              }),
+            CalendarDays,
+            "soft",
+          )}
+        {r.kind === "msg" &&
+          btn(
+            "Réponse",
+            () =>
+              open("msg", {
+                title: r.title,
+                body: "↪ " + r.body.slice(0, 75) + "\n",
+              }),
+            MessagesSquare,
+            "soft",
+          )}
+        {r.kind === "apply" &&
+          btn(
+            "Nouveau message",
+            () => open("msg", { title: r.title }),
+            MessagesSquare,
+            "soft",
+          )}
+        {r.archive ? (
+          btn("Restaurer", () => store({ ...r, archive: false }), Repeat)
+        ) : (
+          <>
+            {r.kind !== "apply" && (
+              <button
+                aria-label={t("Modifier")}
+                onClick={() => open(r.kind, r)}
+                className="icon"
+              >
+                <Pencil />
+              </button>
+            )}
+            <button
+              className="icon"
+              aria-label={t("Archiver")}
+              onClick={() => store({ ...r, archive: true })}
+            >
+              <Archive />
+            </button>
+          </>
+        )}
+      </article>
+    );
+  };
+  const stats = [
+    [Trophy, "Matchs joués", matches.length],
+    [Target, basket ? "Points" : "Buts", sum("goals")],
+    [Flag, "Passes décisives", sum("assists")],
+    [Star, "Note moyenne", avg(matches.map((x) => x.rating))],
+  ];
+  const cards = (
+    <div className="stats">
+      {stats.map(([I, k, v], i) => (
+        <div className="panel metric" key={k}>
+          <i style={{ color: colors[i] }}>
+            <I />
+          </i>
+          <div>
+            <small>{t(k)}</small>
+            <b>
+              {v}
+              {i === 3 && <em>/10</em>}
+            </b>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+  const heading = (label, k) => (
+    <div className="between">
+      <h2>{t(label)}</h2>
+      {k && (
+        <button className="link" onClick={() => go(k)}>
+          {t("Tout voir")}
+        </button>
+      )}
+    </div>
+  );
+  const curve = matches.slice(-8),
+    pts = curve.map((r, i) => [
+      28 + (i * 510) / Math.max(1, curve.length - 1),
+      169 - r.rating * 15,
+    ]);
+  const chart = (
+    <section className="panel">
+      {heading("Évolution des notes", "perf")}
+      <small>
+        {t("Derniers matchs")} · {t("Sur 10")}
+      </small>
+      {curve.length ? (
+        <svg viewBox="0 0 565 202" className="chart" direction="ltr">
+          <defs>
+            <linearGradient id="fade" x2="0" y2="1">
+              <stop stopColor="#10b996" stopOpacity=".29" />
+              <stop offset="1" stopColor="#10b996" stopOpacity=".01" />
+            </linearGradient>
+          </defs>
+          {[0, 2, 4, 6, 8, 10].map((n) => (
+            <g key={n}>
+              <text x="0" y={174 - n * 15}>
+                {n}
+              </text>
+              <path
+                d={"M28 " + (169 - n * 15) + "h510"}
+                stroke="currentColor"
+                opacity=".14"
+                strokeDasharray="4 4"
+              />
+            </g>
+          ))}
+          <path fill="url(#fade)" d={"M" + pts.join(" L") + " V169 H28 Z"} />
+          <polyline
+            fill="none"
+            stroke="#009777"
+            strokeWidth="3"
+            points={pts.join(" ")}
+          />
+          {pts.map(([x, y], i) => (
+            <g key={i}>
+              <circle
+                cx={x}
+                cy={y}
+                r="5"
+                stroke="#009777"
+                fill="white"
+                strokeWidth="3"
+              >
+                <title>{curve[i].title + " · " + curve[i].rating}</title>
+              </circle>
+              <text x={x} y="194" textAnchor="middle">
+                {fmt(curve[i].date, { day: "2-digit", month: "2-digit" })}
+              </text>
+            </g>
+          ))}
+        </svg>
+      ) : (
+        empty
+      )}
+    </section>
+  );
+  const agenda = (
+    <section className="panel">
+      {heading("Prochains événements", "event")}
+      {events.length
+        ? events.slice(0, 3).map((r) => (
+            <button
+              className="agenda"
+              key={r.id}
+              onClick={() => open("event", r)}
+            >
+              <div className="date">
+                {fmt(r.date, { month: "short" })}
+                <b>{fmt(r.date, { day: "numeric" })}</b>
+              </div>
+              <div>
+                <strong>{t(r.title)}</strong>
+                <small>
+                  <Clock />
+                  {r.time}{" "}
+                  {r.place && (
+                    <>
+                      <MapPin />
+                      {t(r.place)}
+                    </>
+                  )}
+                </small>
+              </div>
+            </button>
+          ))
+        : empty}
+    </section>
+  );
+  const summary = (
+    <section className="panel">
+      {heading("Objectifs actifs", "goal")}
+      {goals.length
+        ? goals.slice(0, 3).map((r) => (
+            <button key={r.id} className="task" onClick={() => open("goal", r)}>
+              <span className="between">
+                {t(r.title)}
+                <b>{r.progress}%</b>
+              </span>
+              <progress max="100" value={r.progress} />
+            </button>
+          ))
+        : empty}
+    </section>
+  );
+  const overview = (
+    <>
+      <div className="hero">
+        <div>
+          <small>
+            {t("Saison")} {new Date().getFullYear()} /{" "}
+            {new Date().getFullYear() + 1}
+          </small>
+          <h1>
+            {t("Bonjour")}, {person.name.split(" ")[0]} !
+          </h1>
+          <p>
+            {t(person.position)} · {person.club} · {t(person.sport)}
+          </p>
+          {btn("Voir le profil", () => go("cv"), UserRound, "white")}
+        </div>
+      </div>
+      {cards}
+      <div className="double">
+        {chart}
+        {agenda}
+      </div>
+      <div className="double">
+        <section className="panel">
+          {heading("Dernières performances", "perf")}
+          {matches.length ? matches.slice(-3).reverse().map(row) : empty}
+        </section>
+        {summary}
+      </div>
+    </>
+  );
+
+  const report = (
+    <>
+      <section className="panel passport">
+        <div>
+          <small>SPORTCARE PRO / {t("Passeport")}</small>
+          <h1>{person.name}</h1>
+          <p>
+            {[
+              t(person.sport),
+              t(person.position),
+              person.club,
+              t(person.country),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <p>{person.body}</p>
+        </div>
+        <img width="112" src={qr} alt="QR" />
+      </section>
+      {cards}
+      {tab === "cv" ? (
+        <section className="panel">
+          {heading("Parcours")}
+          {list("career")
+            .filter((x) =>
+              ["Palmarès", "Parcours", "Diplôme", "Transfert"].includes(x.type),
+            )
+            .map(row)}
+        </section>
+      ) : (
+        chart
+      )}
+      <section className="panel">
+        {heading("Évaluations")}
+        <div className="levels">
+          {axes.map((a, i) => (
+            <div key={a}>
+              <span className="between">
+                {t(a)}
+                <b>{levels[i]?.level ?? t("Non évalué")}</b>
+              </span>
+              <progress max="100" value={levels[i]?.level || 0} />
+            </div>
+          ))}
+        </div>
+      </section>
+      {tab === "report" && summary}
+    </>
+  );
+  const money = (kind) =>
+    list("cash")
+      .filter((x) => (x.type === "Dépenses") === kind)
+      .reduce((a, r) => a + r.amount, 0);
+  const allowed = person.status === "Majeur" && person.share === "Visible";
+  const compatible = list("offer").filter(
+    (x) =>
+      x.sport === person.sport &&
+      x.position === person.position &&
+      x.status === "Active" &&
+      soon(x) &&
+      verified(x.title),
+  );
+  const filtered = (
+    tab === "archive"
+      ? data.rows.filter((x) => x.archive && x.who === person.id)
+      : tab === "alerts"
+        ? alerts
+        : list(tab)
+  )
+    .filter(
+      (r) =>
+        (!query ||
+          Object.values(r).some((x) =>
+            String(t(x)).toLowerCase().includes(query.toLowerCase()),
+          )) &&
+        (!filter ||
+          (tab === "event"
+            ? (filter === "À venir") === soon(r)
+            : tab === "offer"
+              ? compatible.includes(r)
+              : r.type === filter)) &&
+        (!period || r.date.startsWith(period)),
+    )
+    .sort((a, b) =>
+      ["event", "alerts", "deal", "goal"].includes(tab)
+        ? sort(a, b)
+        : sort(b, a),
+    );
+  const opts =
+    tab === "event"
+      ? ["À venir", "Passés"]
+      : tab === "offer"
+        ? ["Compatibilité"]
+        : schema[tab]?.type || [];
+  const selectBox = (value, change, values, label) => (
+    <select
+      aria-label={t(label)}
+      value={value}
+      onChange={(e) => change(e.target.value)}
+    >
+      {values.map((v) => (
+        <option key={v} value={v}>
+          {t(v || label)}
+        </option>
+      ))}
+    </select>
+  );
+  const years = selectBox(
+    period,
+    season,
+    ["", ...new Set(list("perf").map((r) => r.date.slice(0, 4)))],
+    "Toutes les saisons",
+  );
+  const create = () =>
+    open(
+      tab === "team" ? "cv" : tab,
+      tab === "event"
+        ? { date: day(1), time: "10:00" }
+        : tab === "offer"
+          ? { date: day(30) }
+          : {},
+    );
+  const toolbar = (
+    <div className="toolbar">
+      {["perf", "cv", "report"].includes(tab) && years}
+      {["cv", "report"].includes(tab) &&
+        btn("Exporter en PDF", () => window.print(), Printer, "soft")}
+      {tab === "cv" &&
+        btn("Modifier le profil", () => open("cv", person), Pencil)}
+      {tab === "event" &&
+        btn(
+          "Exporter le calendrier",
+          () => ics(list("event")),
+          Download,
+          "soft",
+        )}
+      {tab === "axis" &&
+        levels.some(Boolean) &&
+        btn("Générer le plan", plan, Target, "soft")}
+      {((schema[tab] && tab !== "cv") || tab === "team") &&
+        btn(
+          {
+            team: "Ajouter un sportif",
+            event: "Ajouter un événement",
+            goal: "Ajouter un objectif",
+            axis: "Nouvelle évaluation",
+            offer: "Créer une offre",
+            msg: "Nouveau message",
+          }[tab] || "Ajouter",
+          create,
+        )}
+    </div>
+  );
+  const records = (
+    <>
+      {tab === "perf" && (
+        <>
+          {cards}
+          {chart}
+        </>
+      )}
+      {tab === "cash" && (
+        <div className="stats">
+          {["Revenus", "Dépenses", "Solde"].map((x, i) => (
+            <section className="panel" key={x}>
+              <small>{t(x)}</small>
+              <h2>
+                {[money(false), money(true), money(false) - money(true)][
+                  i
+                ].toLocaleString(lang, { style: "currency", currency: "EUR" })}
+              </h2>
+            </section>
+          ))}
+        </div>
+      )}
+      {tab === "axis" && (
+        <section className="panel">
+          {heading("SportCare Score")}
+          <h1>{score} / 100</h1>
+          <small>
+            {t("Évaluation manuelle")} · {levels.filter(Boolean).length}/6
+          </small>
+        </section>
+      )}
+      {tab === "offer" && (
+        <section className="panel">
+          {heading("Compatibilité")}
+          <p>
+            {allowed
+              ? compatible.length +
+                " · " +
+                t(person.sport) +
+                " · " +
+                t(person.position)
+              : t("Ce profil est privé.")}
+          </p>
+          {!verified(clubs[0]?.title) &&
+            !clubs.some((c) => verified(c.title)) &&
+            btn("Clubs", () => go("club"), Building2)}
+        </section>
+      )}
+      {tab === "msg" && (
+        <small>{t("Mode démonstration • Aucun envoi externe")}</small>
+      )}
+      {tab === "apply" && (
+        <small>
+          {t("Simulation")} · {t("Club")} / {t("Administrateur")} ·{" "}
+          {t("Accepter")} / {t("Refuser")}
+        </small>
+      )}
+      {tab === "career" && (
+        <section className="panel">
+          {heading("Préparer un entretien")}
+          <p>
+            {t(
+              [
+                "Quelle est votre priorité cette saison ?",
+                "Quel est votre principal point fort ?",
+                "Quelle compétence souhaitez-vous développer ?",
+              ][question],
+            )}
+          </p>
+          {btn("Suivant", () => ask((question + 1) % 3), Repeat, "soft")}
+        </section>
+      )}
+      <section className="panel">
+        <div className="toolbar">
+          <input
+            placeholder={t("Rechercher")}
+            aria-label={t("Rechercher")}
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          {opts.length > 0 && selectBox(filter, select, ["", ...opts], "Tous")}
+        </div>
+        {filtered.length ? filtered.map(row) : empty}
+      </section>
+    </>
+  );
+  const roster = (
+    <section className="panel">
+      {heading("Comparateur")}
+      {data.people.map((p) => {
+        let m = data.rows.filter(
+          (r) =>
+            !r.archive &&
+            r.who === p.id &&
+            r.kind === "perf" &&
+            r.type === "Match",
+        );
+        return (
+          <article key={p.id} className="row">
+            <i>
+              <UserRound />
+            </i>
+            <div className="grow">
+              <strong>{p.name}</strong>
+              <small>
+                {p.club} · {t(p.position)} · {t(p.share)}
+              </small>
+            </div>
+            <div>
+              {m.length} {t("Matchs joués")} · {avg(m.map((r) => r.rating))}/10
+            </div>
+            {btn(
+              "Voir le profil",
+              () => {
+                pick(p.id);
+                go("cv");
+              },
+              UserRound,
+              "soft",
+            )}
+          </article>
+        );
+      })}
+    </section>
+  );
+  const pref = (
+    <section className="panel">
+      {heading("Préproduction privée")}
+      <p>
+        {t("Données fictives uniquement")} ·{" "}
+        {t("Seul le propriétaire peut tester les différents rôles.")}
+      </p>
+      <p>{t("Services externes non connectés")}</p>
+      <div className="toolbar">
+        {btn(
+          "Exporter les données",
+          () =>
+            saveFile(
+              JSON.stringify(data, null, 2),
+              "SportCare.json",
+              "application/json",
+            ),
+          Download,
+        )}
+        {btn(
+          "Mode sombre",
+          () => {
+            localStorage.dark = !dark;
+            mode(!dark);
+          },
+          dark ? Sun : Moon,
+          "soft",
+        )}
+        {btn("Archives", () => go("archive"), Archive, "soft")}
+      </div>
+      <p>
+        <a href="https://unsplash.com/photos/d-f7hjdjNjw">
+          Skiking Photos / Unsplash
+        </a>
+      </p>
+    </section>
+  );
+  const admin = (
+    <>
+      {pref}
+      <section className="panel">
+        {heading("Journal des activités")}
+        {data.log.length
+          ? data.log.map((a, i) => (
+              <p key={i}>
+                {new Date(a.date).toLocaleString(lang)} · {t(a.label)}
+              </p>
+            ))
+          : empty}
+      </section>
+    </>
+  );
+  const content =
+    { home: overview, team: roster, cv: report, report, admin, prefs: pref }[
+      tab
+    ] || records;
+  const roleTabs = {
+    Sportif:
+      "home cv perf event goal axis report career doc deal cash offer apply msg school family",
+    Club: "home team club offer apply msg scout event school report",
+    Agent: "home team deal cash career doc club offer apply msg event report",
+    Parent: "home family school event msg goal report",
+    Entraîneur: "home team event perf goal axis school scout report",
+  };
+  const link = (k) => {
+    let [a, I] = nav[k];
+    return (
+      <button
+        key={k}
+        className={tab === k ? "active" : ""}
+        onClick={() => go(k)}
+      >
+        <I />
+        {t(a)}
+      </button>
+    );
+  };
+  return (
+    <>
+      <aside className={menu ? "open" : ""}>
+        <div className="brand">
+          <Activity size={26} />
+          SportCare <sup>PRO</sup>
+          <button className="mobile" onClick={() => toggle(false)}>
+            <X />
+          </button>
+        </div>
+        <div className="side">
+          <small>{t("Simulation")}</small>
+          {selectBox(
+            role,
+            (v) => {
+              as(v);
+              go(
+                {
+                  Club: "club",
+                  Agent: "team",
+                  Administrateur: "admin",
+                  Parent: "family",
+                  Entraîneur: "school",
+                }[v] || "home",
+              );
+            },
+            roles,
+            "Rôle",
+          )}
+          {Object.entries(groups).map(([g, keys]) => {
+            let arr = keys
+              .split(" ")
+              .filter(
+                (k) => !roleTabs[role] || roleTabs[role].split(" ").includes(k),
+              );
+            return arr.length ? (
+              <div key={g}>
+                <label>{t(g)}</label>
+                {arr.map(link)}
+              </div>
+            ) : null;
+          })}
+        </div>
+        <div className="bottom">{link("prefs")}</div>
+      </aside>
+      {menu && <div className="shade" onClick={() => toggle(false)} />}
+      <main>
+        <header>
+          <button
+            className="mobile"
+            aria-label="Menu"
+            onClick={() => toggle(true)}
+          >
+            <Menu />
+          </button>
+          <div className="identity">
+            <Lock size={15} />
+            {t("Préproduction privée")}
+          </div>
+          <span className="grow" />
+          <Globe size={17} />
+          <select
+            aria-label={t("Langue")}
+            value={lang}
+            onChange={(e) => {
+              language(e.target.value);
+              localStorage.lang = e.target.value;
+            }}
+          >
+            {Object.entries({
+              fr: "Français",
+              en: "English",
+              es: "Español",
+              pt: "Português",
+              ar: "العربية",
+            }).map(([v, n]) => (
+              <option key={v} value={v}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <button
+            className="icon notif"
+            aria-label={t("Notifications")}
+            onClick={() => go("alerts")}
+          >
+            <Bell />
+            {!!alerts.length && <u />}
+          </button>
+          <div className="avatar">
+            {person.name
+              .split(" ")
+              .map((x) => x[0])
+              .join("")
+              .slice(0, 2)}
+          </div>
+          <select
+            className="names"
+            aria-label={t("Choisir un profil")}
+            value={person.id}
+            onChange={(e) => choose(e.target.value)}
+          >
+            {data.people.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </header>
+        <div className="body">
+          <div className="between title">
+            <div>
+              <h1>{t(nav[tab][0])}</h1>
+              <small>
+                {t("Données fictives")} · {person.name}
+              </small>
+            </div>
+            {tab === "home"
+              ? btn("Enregistrer une performance", () => open("perf"))
+              : toolbar}
+          </div>
+          {error && !modal && <p role="alert">{t(error)}</p>}
+          {content}
+        </div>
+      </main>
+      {modal && (
+        <div
+          className="overlay"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !busy) edit(null);
+          }}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-label={t(nav[modal.kind][0])}
+            onSubmit={submit}
+          >
+            <div className="between">
+              <h2>{t(nav[modal.kind][0])}</h2>
+              <button
+                className="icon"
+                disabled={busy}
+                type="button"
+                onClick={() => {
+                  edit(null);
+                  fail("");
+                }}
+                aria-label={t("Fermer")}
+              >
+                <X />
+              </button>
+            </div>
+            {Object.entries(schema[modal.kind]).map(([k, label], i) => {
+              let options =
+                modal.kind === "offer" && k === "title"
+                  ? clubs.filter((x) => verified(x.title)).map((x) => x.title)
+                  : Array.isArray(label)
+                    ? label
+                    : null;
+              let caption = Array.isArray(label)
+                ? {
+                    title: "Évaluation",
+                    status: "Statut",
+                    share: "Être visible pour le recrutement",
+                    position: "Poste",
+                    sport: "Sport",
+                  }[k] || "Type"
+                : basket && k === "goals"
+                  ? "Points"
+                  : label;
+              let props = {
+                name: k,
+                autoFocus: i === 0,
+                defaultValue:
+                  modal[k] ??
+                  (k === "start"
+                    ? day()
+                    : k === "target"
+                      ? 100
+                      : k in num
+                        ? 0
+                        : ""),
+                required:
+                  (modal.kind === "msg" && k === "body") ||
+                  ![
+                    "body",
+                    "file",
+                    "email",
+                    "country",
+                    "height",
+                    "weight",
+                    "place",
+                    "club",
+                  ].includes(k),
+              };
+              return (
+                <label key={k}>
+                  {t(caption)}
+                  {options ? (
+                    <select {...props}>
+                      {!options.length && (
+                        <option value="">{t("Vérification en attente")}</option>
+                      )}
+                      {options.map((v) => (
+                        <option key={v} value={v}>
+                          {t(v)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : k === "file" ? (
+                    <input
+                      type="file"
+                      name={k}
+                      accept=".pdf,.txt,.jpg,.png,.mp4,.webm,.docx"
+                    />
+                  ) : k === "body" ? (
+                    <textarea {...props} maxLength="8000" />
+                  ) : (
+                    <input
+                      {...props}
+                      pattern={
+                        ["name", "title"].includes(k) ? ".*\\S.*" : undefined
+                      }
+                      maxLength="160"
+                      type={
+                        k in num
+                          ? "number"
+                          : k === "date" || k === "start"
+                            ? "date"
+                            : k === "time" || k === "email"
+                              ? k
+                              : "text"
+                      }
+                      min={
+                        k in num
+                          ? 0
+                          : k === "date" && modal.kind === "deal"
+                            ? undefined
+                            : undefined
+                      }
+                      max={num[k]}
+                      step={k === "rating" ? 0.1 : k === "amount" ? 0.01 : 1}
+                    />
+                  )}
+                </label>
+              );
+            })}
+            {error && <p role="alert">{t(error)}</p>}
+            <div className="toolbar">
+              <button className="primary" disabled={busy}>
+                {t(busy ? "Enregistrement…" : "Enregistrer")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  edit(null);
+                  fail("");
+                }}
+              >
+                {t("Annuler")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
+  );
+}
+export { sample, soon, axes, nav };

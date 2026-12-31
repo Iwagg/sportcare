@@ -1,0 +1,23 @@
+{
+  "name": "sportcare-pro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "node scripts/test.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.12",
+    "lucide-react": "^0.344.0",
+    "pdfjs-dist": "^4.10.38",
+    "qrcode": "^1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3",
+    "react-test-renderer": "^18.3.1"
+  }
+}
