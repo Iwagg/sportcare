@@ -702,3 +702,77 @@ form label input[type="checkbox"] {
 .row .grow {
   overflow-wrap: anywhere;
 }
+.accounts {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 10px 0 20px;
+  max-height: none;
+  overflow: visible;
+}
+.accounts label {
+  flex: 1 1 155px;
+  margin: 0;
+}
+.accounts button {
+  height: 44px;
+}
+.row p {
+  overflow-wrap: anywhere;
+}
+.side select {
+  font-size: 1rem;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #ef9928;
+  outline-offset: 2px;
+}
+.sync {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--green);
+}
+.summary-card {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 12px;
+  min-height: 110px;
+}
+.summary-card b {
+  font-size: 1.55rem;
+}
+.title .toolbar {
+  gap: 7px;
+}
+.hint {
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: var(--sub);
+}
+@media (max-width: 540px) {
+  .accounts {
+    display: grid;
+    grid-template-columns: 100%;
+  }
+  .toolbar input {
+    width: 100%;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .identity {
+    display: none;
+  }
+  .names {
+    max-width: 100px;
+  }
+  header {
+    gap: 1px;
+  }
+}

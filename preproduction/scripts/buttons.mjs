@@ -1,0 +1,311 @@
+import { JSDOM } from "jsdom";
+import assert from "node:assert/strict";
+import { fixture } from "./mock.mjs";
+let f = fixture(),
+  html = await (await f.run("/")).text();
+const dom = new JSDOM(html, {
+  url: "https://example.test",
+  runScripts: "outside-only",
+  pretendToBeVisual: true,
+});
+const w = dom.window,
+  d = w.document;
+global.fetch = f.run;
+let clicks = 0,
+  files = [],
+  prints = 0,
+  errors = [],
+  forms = 0,
+  failNext = false,
+  failLoad = true,
+  account = "owner";
+const delay = (n = 20) => new Promise((resolve) => setTimeout(resolve, n));
+w.fetch = async (url, opt = {}) => {
+  if (failLoad) {
+    failLoad = false;
+    return new Response(null, { status: 503 });
+  }
+  if (failNext && opt.method === "PUT") {
+    failNext = false;
+    return new Response(null, { status: 400 });
+  }
+  return f.run(url, opt, account);
+};
+w.scrollTo = () => {};
+w.print = () => prints++;
+w.URL.createObjectURL = () => "blob:local";
+w.URL.revokeObjectURL = () => {};
+w.HTMLAnchorElement.prototype.click = function () {
+  files.push(this.download);
+};
+w.TextEncoder = TextEncoder;
+w.TextDecoder = TextDecoder;
+w.HTMLCanvasElement.prototype.getContext = () => ({
+  createImageData: (x, y) => ({ data: new Uint8Array(x * y * 4) }),
+  putImageData() {},
+  clearRect() {},
+});
+w.HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,FAKE";
+w.addEventListener("error", (e) => errors.push(e.message));
+const Form = w.FormData;
+let file;
+w.FormData = class extends Form {
+  constructor(el) {
+    super(el);
+    if (file && el.elements.file) {
+      this.set("file", file);
+      file = null;
+    }
+  }
+};
+const app = await (await f.run("/app.js")).text();
+const $ = (s) => d.querySelector(s),
+  all = (s) => [...d.querySelectorAll(s)];
+const text = (b) => b.getAttribute("aria-label") || b.textContent.trim();
+const button = (name, root = "") =>
+  all(root + " button").find((b) => text(b) === name);
+const click = async (b, name = "") => {
+  if (typeof b === "string") {
+    name = b;
+    b = button(b);
+  }
+  assert(
+    b,
+    "missing " +
+      name +
+      " " +
+      $("main h1")?.textContent +
+      " " +
+      all("button").map(text).join("/"),
+  );
+  assert(!b.disabled, "disabled " + name);
+  clicks++;
+  b.click();
+  await delay();
+  for (let n = 0; n < 40 && $("header button[disabled]"); n++) await delay();
+};
+const nav = async (k) => click(button(k, "aside"), k);
+const choose = async (el, value) => {
+  el.value = value;
+  el.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await delay();
+};
+const role = async (name) => choose($("aside select"), name);
+const cancel = () => click(button("Annuler", "[role=dialog]"));
+const form = async (values = {}, failure = false) => {
+  const form = $("form[role=dialog]");
+  assert(form);
+  for (let element of form.elements) {
+    if (!element.name) continue;
+    if (values[element.name] !== undefined)
+      element.value = values[element.name];
+    if (element.required && !element.value && element.tagName !== "SELECT")
+      element.value = element.type === "time" ? "15:30" : "Test " + forms;
+  }
+  assert(
+    form.checkValidity(),
+    [...form.elements]
+      .filter((e) => !e.validity.valid)
+      .map((x) => [x.name, x.validationMessage])
+      .join(),
+  );
+  let old = f.rev;
+  await click(button("Enregistrer", "[role=dialog]"));
+  for (let n = 0; n < 40 && $("form[role=dialog]") && !$("[role=alert]"); n++)
+    await delay();
+  if (failure) {
+    assert($("[role=alert]"));
+    assert($("form[role=dialog]"));
+    assert.equal(f.rev, old);
+    return;
+  }
+  assert(
+    !$("form[role=dialog]"),
+    "submit failed " +
+      JSON.stringify(values) +
+      " " +
+      $("[role=alert]")?.textContent +
+      " " +
+      JSON.stringify(f.history.slice(-3)),
+  );
+  assert.equal(f.rev, old + 1);
+  forms++;
+};
+const toolbar = () => click($(".title .primary"));
+try {
+  w.eval(app);
+  await delay(150);
+  assert(button("Réessayer"));
+  await click("Réessayer");
+  await delay(100);
+  if (!$("main")) {
+    console.log("retry control needs fix");
+    process.exitCode = 1;
+    throw Error("initial retry");
+  }
+  await click("Menu");
+  await click($(".shade"));
+  await click("Menu");
+  await click(button("Fermer", "aside"));
+  await click("Actualiser");
+  await click("Notifications");
+  await nav("Tableau de bord");
+  await click($(".agenda"));
+  await cancel();
+  await click($(".task"));
+  await click(button("Fermer", "[role=dialog]"));
+  await click($(".link"));
+  await nav("Tableau de bord");
+  await click("Voir le profil");
+  await click("Exporter en PDF");
+  await click("Modifier le profil");
+  await form({ name: "Yanis Pilote" });
+  await nav("Tableau de bord");
+  await toolbar();
+  failNext = true;
+  await form({ title: "Dernier match", rating: 8 }, true);
+  await form();
+  await nav("Performances");
+  await click("Modifier");
+  await form({ minutes: 77 });
+  await click("Archiver");
+  await nav("Paramètres");
+  await click("Archives");
+  await click("Restaurer");
+  await nav("Planning");
+  await toolbar();
+  await form({ title: "Séance de test" });
+  await click("Exporter le calendrier");
+  await nav("Objectifs");
+  await toolbar();
+  await form({ title: "Objectif test", body: "Étape 1\nÉtape 2" });
+  await click("Étape 1");
+  await click("Terminé");
+  await nav("Progression");
+  await toolbar();
+  await form({ level: 20, target: 90 });
+  await click("Générer le plan");
+  assert($(".checks button"));
+  await click($(".checks button"));
+  await nav("Bilans");
+  await click("Exporter en PDF");
+  await nav("Carrière");
+  await click("Suivant");
+  for (let k of ["Carrière", "Documents", "Contrats", "Finances"]) {
+    await nav(k);
+    await toolbar();
+    await form(
+      k === "Documents" ? { body: "Technique 90/100" } : { amount: 50 },
+    );
+    if (k === "Documents") {
+      await click($(".checks button"));
+      await form();
+    }
+  }
+  await nav("Documents");
+  await toolbar();
+  file = new w.File(["video"], "test.mp4", { type: "video/mp4" });
+  await form({ type: "Vidéos" });
+  await delay(80);
+  const note = $('.row input[placeholder="Observations"]');
+  assert(note);
+  Object.getOwnPropertyDescriptor(
+    w.HTMLInputElement.prototype,
+    "value",
+  ).set.call(note, "Test vidéo");
+  note.dispatchEvent(new w.Event("input", { bubbles: true }));
+  await delay();
+  await click("Ajouter une note");
+  await delay(60);
+  await click("0:00 · Test vidéo");
+  await nav("Messages");
+  await toolbar();
+  await form({ title: "Agent", body: "Essai interne" });
+  await nav("Offres");
+  await click("Postuler");
+  assert(f.data.rows.some((x) => x.kind === "apply"));
+  await role("Club");
+  await nav("Candidatures");
+  await click("Acceptée");
+  await click("Proposer un essai");
+  await form();
+  await click("Nouveau message");
+  await form({ title: "Sportif", body: "Bienvenue" });
+  await role("Sportif");
+  await nav("Messages");
+  await click("Marquer comme lu");
+  await click("Réponse");
+  await form({ title: "Club", body: "Merci" });
+  await role("Administrateur");
+  await nav("Clubs");
+  await toolbar();
+  await form({ title: "Club Pilote" });
+  await click("Vérifier");
+  await nav("Offres");
+  await toolbar();
+  await form({ title: "Club Pilote" });
+  await click("En pause");
+  await click("Active");
+  await click("Postuler");
+  await nav("Candidatures");
+  await click("Refusée");
+  for (let k of ["Scouting", "Formation", "Famille"]) {
+    await nav(k);
+    await toolbar();
+    await form();
+  }
+  await nav("Sportifs");
+  await toolbar();
+  await form({ name: "Nouveau sportif" });
+  await click("Voir le profil");
+  await nav("Clubs");
+  for (let i = 0; i < 2; i++) {
+    await click("Archiver");
+    await delay(60);
+  }
+  await nav("Offres");
+  await click(button("Clubs", "main"));
+  assert.equal($("main h1").textContent, "Clubs");
+  await nav("Paramètres");
+  await click("Archives");
+  await click("Restaurer");
+  await nav("Administration");
+  $(".accounts input").value = "test@example.test";
+  await click(button("Ajouter", ".accounts"));
+  await click("Suspendre");
+  await click("Restaurer");
+  await click("Exporter les données");
+  await click("Mode sombre");
+  assert(d.documentElement.classList.contains("dark"));
+  await click("Mode sombre");
+  for (let r of [
+    "Sportif",
+    "Agent",
+    "Club",
+    "Entraîneur",
+    "Parent",
+    "Administrateur",
+  ]) {
+    await role(r);
+    for (let b of all(".side button")) {
+      let k = text(b);
+      await nav(k);
+      assert.equal($("main h1").textContent, k);
+    }
+    if (r !== "Sportif") {
+      await nav("Tableau de bord");
+      for (let i = 0; i < 4; i++) {
+        await click(all(".summary-card")[i]);
+        await nav("Tableau de bord");
+      }
+    }
+  }
+  assert.equal(prints, 2);
+  assert(files.includes("SportCare.ics") && files.includes("SportCare.json"));
+  assert.deepEqual(errors, []);
+  console.log(
+    JSON.stringify({ clicks, forms, versions: f.rev, prints, files, errors }),
+  );
+} finally {
+  w.close();
+}

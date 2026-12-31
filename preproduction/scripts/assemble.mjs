@@ -33,5 +33,12 @@ writeFileSync(
   "const assets=" +
     JSON.stringify(assets) +
     ";\n" +
-    read("worker/index.js", "utf8"),
+    (
+      await build({
+        entryPoints: ["worker/index.js"],
+        bundle: true,
+        format: "esm",
+        write: false,
+      })
+    ).outputFiles[0].text,
 );

@@ -1,3 +1,5 @@
+import { can } from "../worker/access";
+import Accounts from "./accounts";
 import { Player, extract, detect } from "./media";
 import React, { useState as state, useEffect } from "react";
 
@@ -383,8 +385,13 @@ export function App() {
     [dark, mode] = state(localStorage.dark === "true"),
     [period, season] = state(""),
     [question, ask] = state(0),
-    [tick, refresh] = state(0);
-  const t = (k) => L[k]?.[["en", "es", "pt", "ar"].indexOf(lang)] || k,
+    [tick, refresh] = state(0),
+    [attempt, retry] = state(0);
+  const t = (k) =>
+      L[k]?.[["en", "es", "pt", "ar"].indexOf(lang)] ||
+      (k === "Accès nominatif"
+        ? "Un rôle par sportif et par adresse e-mail. L’accès au site reste séparé. Aucune invitation ne sera envoyée."
+        : k),
     fmt = (d, opt = { day: "numeric", month: "short" }) =>
       new Date(d + "T12:00").toLocaleDateString(lang, opt);
   $.dir = lang === "ar" ? "rtl" : "ltr";
@@ -393,14 +400,26 @@ export function App() {
   useEffect(() => {
     fetch("/data")
       .then(async (r) => {
-        if (!r.ok) throw Error();
-        rev = r.headers.get("etag");
-        set((await r.json()) || sample());
+        if (!r.ok) {
+          fail(
+            r.status === 403 ? "Accès non autorisé" : "Connexion indisponible",
+          );
+          return;
+        }
+        rev = '"' + r.headers.get("x-revision") + '"';
+        const value = await r.json();
+        if (value?.access && !value.access.owner) as(value.access.role);
+        const next = value || {
+          ...sample(),
+          access: { owner: true },
+          members: [],
+        };
+        set(next);
       })
       .catch(() => fail("Connexion indisponible"));
     let timer = setInterval(() => refresh((x) => x + 1), 30000);
     return () => clearInterval(timer);
-  }, []);
+  }, [attempt]);
   const person =
     data?.people.find((x) => x.id === (who || data.selected)) ||
     data?.people[0];
@@ -416,14 +435,44 @@ export function App() {
   if (!data)
     return (
       <center style={{ padding: 80 }}>
-        SportCare Pro ·{" "}
+        SportCare Pro · {error ? t(error) : " "}
         {error ? (
-          <button onClick={() => location.reload()}>{t("Réessayer")}</button>
+          <button
+            onClick={() => {
+              fail("");
+              retry((n) => n + 1);
+            }}
+          >
+            {t("Réessayer")}
+          </button>
         ) : (
           "…"
         )}
       </center>
     );
+  const owner = data.access?.owner === true;
+  const writable = (k) => can(role, k);
+  async function reload() {
+    wait(true);
+    try {
+      const res = await fetch("/data");
+      if (!res.ok) throw Error();
+      const v = await res.json();
+      if (v) {
+        set(v);
+        rev = '"' + res.headers.get("x-revision") + '"';
+        if (!v.access.owner) {
+          as(v.access.role);
+          go("home");
+        }
+      }
+      fail("");
+    } catch {
+      fail("Connexion indisponible");
+    } finally {
+      wait(false);
+    }
+  }
   const go = (k) => {
     page(k);
     toggle(false);
@@ -467,7 +516,8 @@ export function App() {
         r.date <= day(7) &&
         soon(r) &&
         r.progress !== 100 &&
-        r.status !== "Terminé",
+        r.status !== "Terminé" &&
+        !["En pause", "Fermée"].includes(r.status),
     ),
     basket = person.sport === "Basketball";
   async function save(next, label) {
@@ -494,10 +544,14 @@ export function App() {
         throw Error(
           r.status === 409
             ? "Conflit de version. Rechargez la page."
-            : "Sauvegarde impossible",
+            : r.status === 400
+              ? "Vérifiez les données et les doublons"
+              : r.status === 403
+                ? "Accès non autorisé"
+                : "Sauvegarde impossible",
         );
-      rev = r.headers.get("etag");
-      set(next);
+      rev = '"' + r.headers.get("x-revision") + '"';
+      set(await r.json());
       edit(null);
       return true;
     } catch (e) {
@@ -560,8 +614,24 @@ export function App() {
         }
       } else v[k] = k in num ? Number(x) : x.trim();
     }
-    if (v.start > v.date) return fail("Date de fin");
+    if (v.kind === "msg") {
+      v.sender = role;
+      v.read = false;
+      if (!v.body.trim()) return fail("Contenu");
+    }
+    if (v.kind === "offer")
+      v.clubId = clubs.find((c) => c.title === v.title)?.id;
+    if (v.kind === "goal" && v.body?.trim() && !v.checked) v.checked = [];
+    if (
+      v.kind === "club" &&
+      v.title !== modal.title &&
+      modal.id &&
+      list("offer").some((x) => x.clubId === v.id)
+    )
+      return fail("Vérifiez les données et les doublons");
+    if (v.start && v.start > v.date) return fail("Date de fin");
     if (v.kind === "cv") {
+      if (!owner) v.status = person.status;
       if (v.status === "Mineur") v.share = "Privé";
       let ok = await save(
         {
@@ -639,6 +709,9 @@ export function App() {
           <strong>{t(r.title)}</strong>
           <small>
             {[
+              r.kind === "msg" && t(r.sender || "Administrateur"),
+              r.kind === "apply" &&
+                data.people.find((x) => x.id === r.who)?.name,
               r.type && t(r.type),
               r.date && fmt(r.date),
               r.time,
@@ -659,6 +732,7 @@ export function App() {
                 return (
                   <button
                     key={j}
+                    disabled={!writable("goal") || busy}
                     className={on ? "done" : ""}
                     aria-pressed={on}
                     onClick={() => {
@@ -682,7 +756,7 @@ export function App() {
               })}
             </div>
           )}
-          {suggested.length > 0 && (
+          {writable("axis") && suggested.length > 0 && (
             <div className="checks">
               <small>{t("Repères détectés")}</small>
               {suggested.map((x) => (
@@ -722,6 +796,7 @@ export function App() {
           <>
             <b>{r.progress}%</b>
             {!done &&
+              writable("goal") &&
               btn(
                 "Terminé",
                 () => store({ ...r, progress: 100 }),
@@ -732,13 +807,36 @@ export function App() {
         )}
         {r.kind === "club" &&
           role === "Administrateur" &&
+          !r.archive &&
           r.status !== "Vérifié" &&
           btn("Vérifier", () => store({ ...r, status: "Vérifié" }), Check)}
-        {r.kind === "offer" &&
+        {r.kind === "offer" && r.status === "Active" && !soon(r) && (
+          <b>{t("Échéance dépassée")}</b>
+        )}
+        {!r.archive &&
+          r.kind === "offer" &&
+          ["Club", "Administrateur"].includes(role) &&
+          verified(r.title) &&
+          soon(r) &&
+          ["Active", "En pause"].includes(r.status) &&
+          btn(
+            r.status === "Active" ? "En pause" : "Active",
+            () =>
+              store({
+                ...r,
+                status: r.status === "Active" ? "En pause" : "Active",
+              }),
+            Repeat,
+            "soft",
+          )}
+        {!r.archive &&
+          r.kind === "offer" &&
+          ["Sportif", "Administrateur"].includes(role) &&
           r.status === "Active" &&
           soon(r) &&
           verified(r.title) &&
           r.sport === person.sport &&
+          r.position === person.position &&
           person.status === "Majeur" &&
           person.share === "Visible" &&
           !list("apply").some((a) => a.offer === r.id) &&
@@ -765,6 +863,7 @@ export function App() {
             </button>
           ))}
         {r.kind === "apply" &&
+          ["Club", "Administrateur"].includes(role) &&
           r.status === "Acceptée" &&
           btn(
             "Proposer un essai",
@@ -779,45 +878,67 @@ export function App() {
             "soft",
           )}
         {r.kind === "msg" &&
+          !r.read &&
+          role === r.title &&
+          btn(
+            "Marquer comme lu",
+            () => store({ ...r, read: true }),
+            Check,
+            "soft",
+          )}
+        {r.kind === "msg" &&
           btn(
             "Réponse",
             () =>
               open("msg", {
-                title: r.title,
+                title: r.sender || "Administrateur",
                 body: "↪ " + r.body.slice(0, 75) + "\n",
               }),
             MessagesSquare,
             "soft",
           )}
         {r.kind === "apply" &&
+          person.status === "Majeur" &&
+          person.share === "Visible" &&
           btn(
             "Nouveau message",
-            () => open("msg", { title: r.title }),
+            () =>
+              open("msg", {
+                title: role === "Club" ? "Sportif" : "Club",
+                who: r.who,
+                body: r.title + " · ",
+              }),
             MessagesSquare,
             "soft",
           )}
-        {r.archive ? (
-          btn("Restaurer", () => store({ ...r, archive: false }), Repeat)
-        ) : (
-          <>
-            {r.kind !== "apply" && (
-              <button
-                aria-label={t("Modifier")}
-                onClick={() => open(r.kind, r)}
-                className="icon"
-              >
-                <Pencil />
-              </button>
-            )}
-            <button
-              className="icon"
-              aria-label={t("Archiver")}
-              onClick={() => store({ ...r, archive: true })}
-            >
-              <Archive />
-            </button>
-          </>
-        )}
+        {writable(r.kind) &&
+          (r.kind !== "msg" || role === "Administrateur") &&
+          !(r.kind === "apply" && role === "Club") &&
+          (r.archive ? (
+            btn("Restaurer", () => store({ ...r, archive: false }), Repeat)
+          ) : (
+            <>
+              {!["apply", "msg"].includes(r.kind) && (
+                <button
+                  aria-label={t("Modifier")}
+                  onClick={() => open(r.kind, r)}
+                  className="icon"
+                >
+                  <Pencil />
+                </button>
+              )}
+              {(r.kind !== "club" || role === "Administrateur") && (
+                <button
+                  className="icon"
+                  aria-label={t("Archiver")}
+                  disabled={busy}
+                  onClick={() => store({ ...r, archive: true })}
+                >
+                  <Archive />
+                </button>
+              )}
+            </>
+          ))}
       </article>
     );
   };
@@ -925,7 +1046,9 @@ export function App() {
             <button
               className="agenda"
               key={r.id}
-              onClick={() => open("event", r)}
+              onClick={() =>
+                writable("event") ? open("event", r) : go("event")
+              }
             >
               <div className="date">
                 {fmt(r.date, { month: "short" })}
@@ -954,7 +1077,11 @@ export function App() {
       {heading("Objectifs actifs", "goal")}
       {goals.length
         ? goals.slice(0, 3).map((r) => (
-            <button key={r.id} className="task" onClick={() => open("goal", r)}>
+            <button
+              key={r.id}
+              className="task"
+              onClick={() => (writable("goal") ? open("goal", r) : go("goal"))}
+            >
               <span className="between">
                 {t(r.title)}
                 <b>{r.progress}%</b>
@@ -997,6 +1124,9 @@ export function App() {
     </>
   );
 
+  const missing = levels
+    .filter((a) => a && a.level < a.target)
+    .sort((a, b) => b.target - b.level - (a.target - a.level));
   const report = (
     <>
       <section className="panel passport">
@@ -1044,7 +1174,22 @@ export function App() {
           ))}
         </div>
       </section>
-      {tab === "report" && summary}
+      {tab === "report" && (
+        <>
+          <section className="panel">
+            {heading("Recommandations")}{" "}
+            {missing.length
+              ? missing.map((a) => (
+                  <p key={a.title}>
+                    {t(a.title)} · {t(tasks[axes.indexOf(a.title)])} · {a.level}{" "}
+                    / {a.target}
+                  </p>
+                ))
+              : t(levels.every(Boolean) ? "Objectif atteint" : "Non évalué")}
+          </section>
+          {summary}
+        </>
+      )}
     </>
   );
   const money = (kind) =>
@@ -1062,10 +1207,16 @@ export function App() {
   );
   const filtered = (
     tab === "archive"
-      ? data.rows.filter((x) => x.archive && x.who === person.id)
+      ? data.rows.filter(
+          (x) =>
+            x.archive &&
+            (x.who === person.id || ["club", "offer"].includes(x.kind)),
+        )
       : tab === "alerts"
         ? alerts
-        : list(tab)
+        : tab === "msg" && role !== "Administrateur"
+          ? list(tab).filter((x) => x.sender === role || x.title === role)
+          : list(tab)
   )
     .filter(
       (r) =>
@@ -1078,7 +1229,11 @@ export function App() {
             ? (filter === "À venir") === soon(r)
             : tab === "offer"
               ? compatible.includes(r)
-              : r.type === filter)) &&
+              : tab === "msg"
+                ? filter === "Envoyés"
+                  ? r.sender === role
+                  : r.title === role
+                : r.type === filter)) &&
         (!period || r.date.startsWith(period)),
     )
     .sort((a, b) =>
@@ -1091,7 +1246,9 @@ export function App() {
       ? ["À venir", "Passés"]
       : tab === "offer"
         ? ["Compatibilité"]
-        : schema[tab]?.type || [];
+        : tab === "msg"
+          ? ["Boîte de réception", "Envoyés"]
+          : schema[tab]?.type || [];
   const selectBox = (value, change, values, label) => (
     <select
       aria-label={t(label)}
@@ -1126,6 +1283,7 @@ export function App() {
       {["cv", "report"].includes(tab) &&
         btn("Exporter en PDF", () => window.print(), Printer, "soft")}
       {tab === "cv" &&
+        writable("cv") &&
         btn("Modifier le profil", () => open("cv", person), Pencil)}
       {tab === "event" &&
         btn(
@@ -1135,9 +1293,15 @@ export function App() {
           "soft",
         )}
       {tab === "axis" &&
+        writable("goal") &&
         levels.some(Boolean) &&
         btn("Générer le plan", plan, Target, "soft")}
-      {((schema[tab] && tab !== "cv") || tab === "team") &&
+      {((schema[tab] &&
+        tab !== "cv" &&
+        writable(tab) &&
+        (tab !== "club" || role === "Administrateur") &&
+        (tab !== "offer" || clubs.some((c) => verified(c.title)))) ||
+        (tab === "team" && role === "Administrateur")) &&
         btn(
           {
             team: "Ajouter un sportif",
@@ -1200,12 +1364,15 @@ export function App() {
         </section>
       )}
       {tab === "msg" && (
-        <small>{t("Mode démonstration • Aucun envoi externe")}</small>
+        <small>
+          {t("Envoi interne")} · {person.name} · {t(role)} ·{" "}
+          {t("Boîte de réception")} (
+          {list("msg").filter((r) => r.title === role && !r.read).length})
+        </small>
       )}
       {tab === "apply" && (
         <small>
-          {t("Simulation")} · {t("Club")} / {t("Administrateur")} ·{" "}
-          {t("Accepter")} / {t("Refuser")}
+          {t("Club")} / {t("Administrateur")} · {t("Accepter")} / {t("Refuser")}
         </small>
       )}
       {tab === "career" && (
@@ -1283,7 +1450,10 @@ export function App() {
         {t("Données fictives uniquement")} ·{" "}
         {t("Seul le propriétaire peut tester les différents rôles.")}
       </p>
-      <p>{t("Services externes non connectés")}</p>
+      <p>
+        Supabase · {t("Accès privé")} · {t(role)}
+      </p>
+      <p>{t("Services externes non connectés")} · Stripe, IA, e-mail</p>
       <div className="toolbar">
         {btn(
           "Exporter les données",
@@ -1315,21 +1485,64 @@ export function App() {
   );
   const admin = (
     <>
+      {owner && <Accounts data={data} busy={busy} save={save} t={t} />}
       {pref}
       <section className="panel">
         {heading("Journal des activités")}
         {data.log.length
           ? data.log.map((a, i) => (
               <p key={i}>
-                {new Date(a.date).toLocaleString(lang)} · {t(a.label)}
+                {new Date(a.date).toLocaleString(lang)} · {a.role && t(a.role)}{" "}
+                ·{" "}
+                {a.label
+                  .split(", ")
+                  .map((x) => t(nav[x]?.[0] || x))
+                  .join(", ")}
               </p>
             ))
           : empty}
       </section>
     </>
   );
+  const shortcuts = {
+    Club: ["club", "offer", "apply", "scout"],
+    Agent: ["deal", "cash", "career", "doc"],
+    Entraîneur: ["school", "perf", "axis", "scout"],
+    Parent: ["family", "school", "event", "goal"],
+    Administrateur: ["team", "club", "offer", "apply"],
+  };
+  const dashboard =
+    role === "Sportif" ? (
+      overview
+    ) : (
+      <>
+        <div className="stats">
+          {shortcuts[role].map((k) => {
+            const [key, I] = nav[k];
+            return (
+              <button
+                key={k}
+                className="panel summary-card"
+                onClick={() => go(k)}
+              >
+                <I />
+                {t(key)}
+                <b>{k === "team" ? data.people.length : list(k).length}</b>
+              </button>
+            );
+          })}
+        </div>
+        <div className="double">
+          {agenda}
+          <section className="panel">
+            {heading("Échéances", "alerts")}
+            {alerts.length ? alerts.slice(0, 5).map(row) : empty}
+          </section>
+        </div>
+      </>
+    );
   const content =
-    { home: overview, team: roster, cv: report, report, admin, prefs: pref }[
+    { home: dashboard, team: roster, cv: report, report, admin, prefs: pref }[
       tab
     ] || records;
   const roleTabs = {
@@ -1359,28 +1572,36 @@ export function App() {
         <div className="brand">
           <Activity size={26} />
           SportCare <sup>PRO</sup>
-          <button className="mobile" onClick={() => toggle(false)}>
+          <button
+            className="mobile"
+            onClick={() => toggle(false)}
+            aria-label={t("Fermer")}
+          >
             <X />
           </button>
         </div>
         <div className="side">
-          <small>{t("Simulation")}</small>
-          {selectBox(
-            role,
-            (v) => {
-              as(v);
-              go(
-                {
-                  Club: "club",
-                  Agent: "team",
-                  Administrateur: "admin",
-                  Parent: "family",
-                  Entraîneur: "school",
-                }[v] || "home",
-              );
-            },
-            roles,
-            "Rôle",
+          <small>{t("Rôle")}</small>
+          {owner ? (
+            selectBox(
+              role,
+              (v) => {
+                as(v);
+                go(
+                  {
+                    Club: "club",
+                    Agent: "team",
+                    Administrateur: "admin",
+                    Parent: "family",
+                    Entraîneur: "school",
+                  }[v] || "home",
+                );
+              },
+              roles,
+              "Rôle",
+            )
+          ) : (
+            <b>{t(role)}</b>
           )}
           {Object.entries(groups).map(([g, keys]) => {
             let arr = keys
@@ -1413,6 +1634,16 @@ export function App() {
             {t("Préproduction privée")}
           </div>
           <span className="grow" />
+          <button
+            type="button"
+            disabled={busy}
+            className="icon"
+            title={t("Actualiser")}
+            aria-label={t("Actualiser")}
+            onClick={reload}
+          >
+            <Repeat />
+          </button>
           <Globe size={17} />
           <select
             aria-label={t("Langue")}
@@ -1467,11 +1698,22 @@ export function App() {
             <div>
               <h1>{t(nav[tab][0])}</h1>
               <small>
-                {t("Données fictives")} · {person.name}
+                {t("Données fictives")} · {person.name} ·{" "}
+                <span className="sync">
+                  {" "}
+                  Supabase ·{" "}
+                  {busy
+                    ? t("Enregistrement…")
+                    : rev === '"0"'
+                      ? t("Brouillon")
+                      : t("Enregistré")}
+                </span>
               </small>
             </div>
             {tab === "home"
-              ? btn("Enregistrer une performance", () => open("perf"))
+              ? writable("perf")
+                ? btn("Enregistrer une performance", () => open("perf"))
+                : btn("Planning", () => go("event"), CalendarDays)
               : toolbar}
           </div>
           {error && !modal && <p role="alert">{t(error)}</p>}
@@ -1508,11 +1750,13 @@ export function App() {
             </div>
             {Object.entries(schema[modal.kind]).map(([k, label], i) => {
               let options =
-                modal.kind === "offer" && k === "title"
-                  ? clubs.filter((x) => verified(x.title)).map((x) => x.title)
-                  : Array.isArray(label)
-                    ? label
-                    : null;
+                modal.kind === "msg" && k === "title"
+                  ? roles.filter((x) => x !== role && (allowed || x !== "Club"))
+                  : modal.kind === "offer" && k === "title"
+                    ? clubs.filter((x) => verified(x.title)).map((x) => x.title)
+                    : Array.isArray(label)
+                      ? label
+                      : null;
               let caption = Array.isArray(label)
                 ? {
                     title: "Évaluation",
@@ -1526,6 +1770,8 @@ export function App() {
                   : label;
               let props = {
                 name: k,
+                readOnly:
+                  modal.kind === "club" && role === "Club" && k === "title",
                 autoFocus: i === 0,
                 defaultValue:
                   modal[k] ??
@@ -1553,7 +1799,10 @@ export function App() {
                 <label key={k}>
                   {t(caption)}
                   {options ? (
-                    <select {...props}>
+                    <select
+                      {...props}
+                      disabled={!owner && modal.kind === "cv" && k === "status"}
+                    >
                       {!options.length && (
                         <option value="">{t("Vérification en attente")}</option>
                       )}
@@ -1570,7 +1819,12 @@ export function App() {
                       accept=".pdf,.txt,.jpg,.png,.mp4,.webm,.docx"
                     />
                   ) : k === "body" ? (
-                    <textarea {...props} maxLength="8000" />
+                    <>
+                      <textarea {...props} maxLength="8000" />
+                      {modal.kind === "goal" && (
+                        <small>{t("Une action par ligne")}</small>
+                      )}
+                    </>
                   ) : (
                     <input
                       {...props}

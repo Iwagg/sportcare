@@ -28,43 +28,22 @@ let { App, sample, axes, soon } = m.exports;
 assert(!soon({ date: "2020-01-01", time: "23:59" }));
 assert(soon({ date: "2099-01-01", time: "23:59" }));
 assert(axes.length === 6);
-let files = new Map();
-let BUCKET = {
-  get: (k) => files.get(k),
-  put: async (k, body, opt) => {
-    let existing = files.get(k);
-    if (existing && opt.onlyIf.get("if-match") !== existing.httpEtag)
-      return null;
-    let obj = { body, httpEtag: '"test"' };
-    files.set(k, obj);
-    return obj;
-  },
-};
-const run = (url, opt = {}, user = "pilot") =>
-  worker.fetch(
-    new Request("https://example.test" + url, {
-      ...opt,
-      headers: {
-        ...opt.headers,
-        ...(user ? { "oai-authenticated-user-id": user } : {}),
-      },
-    }),
-    { BUCKET },
-  );
+import { fixture } from "./mock.mjs";
+let f = fixture(),
+  run = f.run;
+global.fetch = run;
 assert.equal((await run("/data", {}, null)).status, 401);
 assert.equal((await run("/data", { method: "PUT" })).status, 403);
-let data = sample(),
-  put = {
-    method: "PUT",
-    body: JSON.stringify(data),
-    headers: { "x-sportcare": "1" },
-  };
-assert.equal((await run("/data", put)).status, 200);
-assert.equal((await run("/data", put)).status, 409);
-assert.equal((await run("/data", {}, "second")).status, 200);
-assert.equal(await (await run("/data", {}, "second")).json(), null);
-assert.deepEqual(await (await run("/data")).json(), data);
-global.fetch = run;
+let data = sample();
+const request = (content, v = f.rev) => ({
+  method: "PUT",
+  body: JSON.stringify(content),
+  headers: { "x-sportcare": "1", "if-match": '"' + v + '"' },
+});
+assert.equal((await run("/data", request(data))).status, 200);
+assert.equal((await run("/data", request(data, 0))).status, 409);
+assert.equal((await run("/data", {}, "second")).status, 403);
+assert.deepEqual((await (await run("/data")).json()).people, data.people);
 let tree;
 await act(async () => {
   tree = create(React.createElement(App));
@@ -94,7 +73,7 @@ for (let lang of ["fr", "ar", "en", "es", "pt"]) {
       .findAllByType("button")
       .find((x) => x.props.className === "primary");
     if (
-      add &&
+      add?.props.onClick &&
       !["Exporter les données", ...LANG["Exporter les données"]].includes(
         add.props.children[1],
       )
