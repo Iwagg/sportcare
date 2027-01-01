@@ -26,3 +26,9 @@
 3. Enregistrer un rapport PDF texte fictif, une vidéo courte et une note. Contrôler leur lecture après reconnexion et vérifier le QR sur un second appareil.
 4. Avant toute extension d'audience, tester les droits entre utilisateurs réels sur données fictives. Vérifier que la suspension bloque les requêtes suivantes et que les dossiers privés ne sont pas partagés.
 5. Conserver l'accès privé jusqu'à validation des sauvegardes, règles de conservation et autorisations parentales.
+
+## V3.1 • 1er janvier 2027
+
+Les scénarios automatisés utilisent des données fictives. Vérifier les quatre compteurs d’alertes contre les lignes filtrées, les changements de semaine, les étapes, l'encaissement réversible, les exports CSV, JSON, ICS, la liste de suivi et les décisions familiales. Les contrôles serveur couvrent aussi les dates impossibles et la confidentialité des documents d’un autre auteur. Le parent ne reçoit pas les performances, le bilan sportif est donc masqué. La messagerie est accessible à l’entraîneur.
+
+Réception visuelle partielle. Reprendre sur navigateur connecté, à 390 et 1440 px, dans les deux sens de lecture. Examiner également le zoom, le défilement, le focus, les menus natifs, le clavier logiciel, le thème sombre et l’impression réelle. Les rendus statiques ne valident pas ces interactions. Les services externes et la migration proposés dans AUDIT-V3.md restent hors du pilote.

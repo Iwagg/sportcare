@@ -92,3 +92,23 @@ console.log(
   Object.keys(LANG).length,
   "labels",
 );
+import { readFileSync, existsSync } from "node:fs";
+if (existsSync("app/thalyos.jpg"))
+  assert.deepEqual(
+    Buffer.from(await (await run("/thalyos.jpg")).arrayBuffer()),
+    readFileSync("app/thalyos.jpg"),
+  );
+else assert.match(await (await run("/thalyos.jpg")).text(), /THALYOS/);
+for (const url of ["/inter.woff2", "/noto-sans-arabic.woff2"])
+  assert.equal(
+    Buffer.from(await (await run(url)).arrayBuffer())
+      .subarray(0, 4)
+      .toString(),
+    "wOF2",
+  );
+assert.match(
+  (await (await run("/manifest.webmanifest")).json()).name,
+  /THALYOS/,
+);
+assert.equal((await run("/thalyos.jpg", {}, null)).status, 401);
+console.log("PASS THALYOS original, private route, manifest and two fonts");

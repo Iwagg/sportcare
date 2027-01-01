@@ -1,6 +1,6 @@
 # SportCare Pro • Préproduction privée
 
-Édition du 31 décembre 2026. La branche de travail conserve le projet Bolt à la racine et le pilote autonome dans le dossier preproduction. Lancer les commandes depuis ce dossier. Le code hébergé utilise ce dossier comme racine. Aucune migration à exécuter sur la base historique.
+Édition V3.1 du 1er janvier 2027. La branche de travail conserve le projet Bolt à la racine et le pilote autonome dans le dossier preproduction. Lancer les commandes depuis ce dossier. Le code hébergé utilise ce dossier comme racine. Aucune migration à exécuter sur la base historique.
 
 ## Prise en main
 
@@ -30,3 +30,6 @@ Les documents de 25 Mo maximum sont privés par auteur. Les vidéos acceptent de
 Un seul propriétaire autorisé sur le site. Les scénarios à plusieurs identités ont été testés sur des doublures locales. Il reste à valider en session privée la chaîne complète Sites, Supabase et fichiers. Le pilote ne remplace ni les contrôles de production ni une gestion multi-organisations. Aucun service d'IA générative, paiement Stripe, signature qualifiée, envoi d'e-mail ou synchronisation Google et Outlook activé. Les analyses de documents et recommandations sont déterministes. Les données médicales réelles et celles de mineurs doivent rester hors du pilote.
 
 Photo de démonstration par [Skiking Photos sur Unsplash](https://unsplash.com/photos/d-f7hjdjNjw). Les informations associées au joueur sont fictives.
+
+## Identité visuelle THALYOS Sport Management
+La préproduction privée utilise app/thalyos.jpg. En son absence, le dépôt public génère un lettrage de substitution. Le manifeste privé de déploiement reste hors du dépôt. Le cadre de présentation masque les marges du carré de 1 254 px sans modifier le fichier. Le nom SportCare Pro identifie le produit. Le logo reste dans son sens d’origine en arabe. Les polices Inter et Noto Sans Arabic et leurs licences sont servies par le site. Les composants Signature et Product sont communs aux six espaces, aux vues mobiles et aux bilans. La palette utilise le bleu nuit #01152D et le vert #00D47F avec texte bleu nuit. Les actions textuelles sur blanc utilisent #006B4C. Vérifier les exports dans les deux sens de lecture avant de modifier les proportions du logo.

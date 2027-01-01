@@ -1,3 +1,4 @@
+import { Week, Snapshot, csv, due, outstanding } from "./insights";
 import { can } from "../worker/access";
 import Accounts from "./accounts";
 import { Player, extract, detect } from "./media";
@@ -51,6 +52,20 @@ import {
   Moon,
   Flame,
 } from "lucide-react";
+function Signature() {
+  return (
+    <span className="signature" dir="ltr">
+      <img src="/thalyos.jpg" alt="THALYOS Sport Management" />
+    </span>
+  );
+}
+function Product() {
+  return (
+    <b className="product" dir="ltr">
+      SportCare <span>PRO</span>
+    </b>
+  );
+}
 const $ = document.documentElement,
   id = () => crypto.randomUUID(),
   day = (n = 0) => {
@@ -125,7 +140,7 @@ const roles = [
   ],
   sports = ["Football", "Basketball"],
   pos = ["Milieu central", "Attaquant", "Gardien", "Défenseur"],
-  colors = ["#05846c", "#537bdb", "#e58940", "#aa6fc5"];
+  colors = ["var(--green)", "var(--ocean)", "var(--jade)", "var(--ocean)"];
 const sample = () => {
   let people = ["Yanis Diallo", "Lucas Martin", "Ilyas Bennani"].map(
     (name, i) => ({
@@ -349,18 +364,24 @@ const saveFile = (body, name, type) => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 };
-const ics = (rows) =>
+const escapeIcs = (x) =>
+  x
+    .replace(/\\/g, "\\\\")
+    .replace(/[\r\n]+/g, "\\n")
+    .replace(/[,;]/g, "\\$&");
+const ics = (rows, t) =>
   saveFile(
     [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//SportCare//PRO//FR",
+      "PRODID:-//THALYOS Sport Management//SportCare Pro//FR",
       ...rows.flatMap((r) => [
         "BEGIN:VEVENT",
         "UID:" + r.id + "@sportcare",
         "DTSTAMP:" + new Date().toISOString().replace(/[-:]|\.\d+/g, ""),
         "DTSTART:" + stamp(r).replace(/[-:]/g, "") + "00",
-        "SUMMARY:" + r.title.replace(/[\r\n]/g, " ").replace(/[,;\\]/g, "\\$&"),
+        "SUMMARY:" + escapeIcs(t(r.title)),
+        "LOCATION:" + escapeIcs(t(r.place || "")),
         "END:VEVENT",
       ]),
       "END:VCALENDAR",
@@ -386,7 +407,12 @@ export function App() {
     [period, season] = state(""),
     [question, ask] = state(0),
     [tick, refresh] = state(0),
-    [attempt, retry] = state(0);
+    [attempt, retry] = state(0),
+    [selected, setDate] = state(""),
+    [offset, setOffset] = state(0),
+    [journal, findLog] = state(""),
+    [conflict, setConflict] = state(""),
+    [confirmed, confirmSlot] = state("");
   const t = (k) =>
       L[k]?.[["en", "es", "pt", "ar"].indexOf(lang)] ||
       (k === "Accès nominatif"
@@ -432,23 +458,34 @@ export function App() {
         { margin: 1 },
       ).then(code);
   }, [person, lang]);
+  useEffect(() => {
+    if (!modal || typeof document.querySelector !== "function") return;
+    const before = document.activeElement,
+      form = document.querySelector("form[role=dialog]");
+    form?.querySelector("input,select,textarea")?.focus();
+    return () => before?.focus?.();
+  }, [modal]);
   if (!data)
     return (
-      <center style={{ padding: 80 }}>
-        SportCare Pro · {error ? t(error) : " "}
-        {error ? (
-          <button
-            onClick={() => {
-              fail("");
-              retry((n) => n + 1);
-            }}
-          >
-            {t("Réessayer")}
-          </button>
-        ) : (
-          "…"
-        )}
-      </center>
+      <section className="welcome">
+        <Signature />
+        <Product />
+        <div role="status">
+          {error ? t(error) : "…"}
+          {error ? (
+            <button
+              onClick={() => {
+                fail("");
+                retry((n) => n + 1);
+              }}
+            >
+              {t("Réessayer")}
+            </button>
+          ) : (
+            "…"
+          )}
+        </div>
+      </section>
     );
   const owner = data.access?.owner === true;
   const writable = (k) => can(role, k);
@@ -456,6 +493,12 @@ export function App() {
     wait(true);
     try {
       const res = await fetch("/data");
+      if (res.status === 401 || res.status === 403) {
+        set(null);
+        edit(null);
+        fail("Accès non autorisé");
+        return;
+      }
       if (!res.ok) throw Error();
       const v = await res.json();
       if (v) {
@@ -477,6 +520,9 @@ export function App() {
     page(k);
     toggle(false);
     search("");
+    setDate("");
+    setOffset(0);
+    findLog("");
     select("");
     season("");
     fail("");
@@ -491,7 +537,14 @@ export function App() {
         !r.archive &&
         (r.who === person.id || ["club", "offer"].includes(r.kind)),
     ),
-    list = (k) => rows.filter((r) => r.kind === k),
+    list = (k) =>
+      rows.filter(
+        (r) =>
+          r.kind === k &&
+          (!period ||
+            r.date?.startsWith(period) ||
+            !["perf", "axis", "career", "goal", "cash"].includes(k)),
+      ),
     clubs = list("club"),
     verified = (x) =>
       clubs.some((c) => c.title === x && c.status === "Vérifié"),
@@ -510,15 +563,8 @@ export function App() {
           .sort((a, b) => sort(b, a))[0],
     ),
     score = avg(levels.filter(Boolean).map((r) => r.level)),
-    alerts = rows.filter(
-      (r) =>
-        ["goal", "deal", "event", "offer"].includes(r.kind) &&
-        r.date <= day(7) &&
-        soon(r) &&
-        r.progress !== 100 &&
-        r.status !== "Terminé" &&
-        !["En pause", "Fermée"].includes(r.status),
-    ),
+    alerts = rows.filter((r) => due(r, day, soon, role)).sort(sort),
+    urgency = (r) => due(r, day, soon, role),
     basket = person.sport === "Basketball";
   async function save(next, label) {
     if (busy) return;
@@ -573,6 +619,8 @@ export function App() {
     );
   function open(kind = tab, r = {}) {
     fail("");
+    setConflict("");
+    confirmSlot("");
     edit({ kind, date: day(), who: person.id, ...r });
   }
   async function submit(e) {
@@ -614,6 +662,23 @@ export function App() {
         }
       } else v[k] = k in num ? Number(x) : x.trim();
     }
+    if (v.kind === "event") {
+      const hit = list("event").find(
+        (r) => r.id !== v.id && r.date === v.date && r.time === v.time,
+      );
+      if (hit && confirmed !== stamp(v)) {
+        setConflict(stamp(v));
+        return fail("Horaire déjà pris");
+      }
+    }
+    if (v.kind === "goal" && v.body?.trim()) {
+      const parts = v.body.split("\n").filter((x) => x.trim());
+      const done =
+        modal.progress === 100 ? parts.map((_, i) => i) : modal.checked || [];
+      v.checked = modal.body === v.body ? done : [];
+      v.progress = Math.round((v.checked.length * 100) / parts.length);
+    }
+    if (v.kind === "cash" && v.type !== "Facture") delete v.paid;
     if (v.kind === "msg") {
       v.sender = role;
       v.read = false;
@@ -621,7 +686,30 @@ export function App() {
     }
     if (v.kind === "offer")
       v.clubId = clubs.find((c) => c.title === v.title)?.id;
-    if (v.kind === "goal" && v.body?.trim() && !v.checked) v.checked = [];
+
+    if (
+      v.kind === "club" &&
+      v.title !== modal.title &&
+      modal.id &&
+      list("offer").some((x) => x.clubId === v.id)
+    )
+      return fail("Vérifiez les données et les doublons");
+    if (v.start && v.start > v.date) return fail("Date de fin");
+    if (v.kind === "cv") {
+      if (!owner) v.status = person.status;
+      if (v.status === "Mineur") v.share = "Privé";
+      let ok = await save(
+        {
+          ...data,
+          people: modal.id
+            ? data.people.map((p) => (p.id === v.id ? v : p))
+            : [...data.people, v],
+        },
+        "Profil",
+      );
+      if (ok) pick(v.id);
+      return;
+    }
     if (
       v.kind === "club" &&
       v.title !== modal.title &&
@@ -706,7 +794,18 @@ export function App() {
           <I />
         </i>
         <div className="grow">
-          <strong>{t(r.title)}</strong>
+          <strong dir="auto">{t(r.title)}</strong>
+          {urgency(r) && (
+            <span
+              className={"flag " + (urgency(r) === "En retard" ? "late" : "")}
+            >
+              {t(urgency(r))}
+            </span>
+          )}
+          {r.kind === "event" &&
+            list("event").some(
+              (x) => x.id !== r.id && stamp(x) === stamp(r),
+            ) && <span className="flag late">{t("Séances simultanées")}</span>}
           <small>
             {[
               r.kind === "msg" && t(r.sender || "Administrateur"),
@@ -719,7 +818,12 @@ export function App() {
               r.status && t(r.status),
               r.position && t(r.position),
               r.sport && t(r.sport),
-              r.amount != null && r.amount + " €",
+              r.amount != null &&
+                r.amount.toLocaleString(lang, {
+                  style: "currency",
+                  currency: "EUR",
+                }),
+              r.type === "Facture" && t(r.paid ? "Encaissée" : "À encaisser"),
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -786,6 +890,51 @@ export function App() {
             </a>
           )}
         </div>
+        {!r.archive &&
+          r.kind === "cash" &&
+          r.type === "Facture" &&
+          writable("cash") &&
+          btn(
+            r.paid ? "Annuler l’encaissement" : "Marquer encaissée",
+            () => store({ ...r, paid: !r.paid }),
+            Check,
+            "soft",
+          )}
+        {!r.archive &&
+          r.kind === "scout" &&
+          writable("scout") &&
+          btn(
+            r.watch ? "Retirer du suivi" : "Suivre",
+            () => store({ ...r, watch: !r.watch }),
+            Star,
+            "soft",
+          )}
+        {!r.archive &&
+          r.kind === "family" &&
+          writable("family") &&
+          r.status === "En attente" &&
+          ["Autorisé", "Refusée"].map((x) => (
+            <button key={x} onClick={() => store({ ...r, status: x })}>
+              {t(x)}
+            </button>
+          ))}
+        {!r.archive &&
+          r.kind === "goal" &&
+          !done &&
+          writable("event") &&
+          btn(
+            "Planifier une séance",
+            () =>
+              open("event", {
+                date: day(1),
+                time: "10:00",
+                title: t(r.title),
+                type: "Entraînement",
+                goalId: r.id,
+              }),
+            CalendarDays,
+            "soft",
+          )}
         {r.rating != null && <b className="badge">{r.rating}/10</b>}
         {r.level != null && (
           <b>
@@ -891,7 +1040,8 @@ export function App() {
             "Réponse",
             () =>
               open("msg", {
-                title: r.sender || "Administrateur",
+                title:
+                  r.sender === role ? r.title : r.sender || "Administrateur",
                 body: "↪ " + r.body.slice(0, 75) + "\n",
               }),
             MessagesSquare,
@@ -991,8 +1141,8 @@ export function App() {
         <svg viewBox="0 0 565 202" className="chart" direction="ltr">
           <defs>
             <linearGradient id="fade" x2="0" y2="1">
-              <stop stopColor="#10b996" stopOpacity=".29" />
-              <stop offset="1" stopColor="#10b996" stopOpacity=".01" />
+              <stop stopColor="#00C17B" stopOpacity=".29" />
+              <stop offset="1" stopColor="#00C17B" stopOpacity=".01" />
             </linearGradient>
           </defs>
           {[0, 2, 4, 6, 8, 10].map((n) => (
@@ -1011,7 +1161,7 @@ export function App() {
           <path fill="url(#fade)" d={"M" + pts.join(" L") + " V169 H28 Z"} />
           <polyline
             fill="none"
-            stroke="#009777"
+            stroke="var(--jade)"
             strokeWidth="3"
             points={pts.join(" ")}
           />
@@ -1021,8 +1171,8 @@ export function App() {
                 cx={x}
                 cy={y}
                 r="5"
-                stroke="#009777"
-                fill="white"
+                stroke="var(--jade)"
+                fill="var(--paper)"
                 strokeWidth="3"
               >
                 <title>{curve[i].title + " · " + curve[i].rating}</title>
@@ -1055,7 +1205,15 @@ export function App() {
                 <b>{fmt(r.date, { day: "numeric" })}</b>
               </div>
               <div>
-                <strong>{t(r.title)}</strong>
+                <strong dir="auto">{t(r.title)}</strong>
+                {r.kind === "event" &&
+                  list("event").some(
+                    (x) => x.id !== r.id && stamp(x) === stamp(r),
+                  ) && (
+                    <span className="flag late">
+                      {t("Séances simultanées")}
+                    </span>
+                  )}
                 <small>
                   <Clock />
                   {r.time}{" "}
@@ -1130,8 +1288,17 @@ export function App() {
   const report = (
     <>
       <section className="panel passport">
+        <div className="reportBrand">
+          <Signature />
+          <div>
+            <Product />
+            <strong>{t(tab === "cv" ? "Passeport" : "Bilan sportif")}</strong>
+          </div>
+        </div>
         <div>
-          <small>SPORTCARE PRO / {t("Passeport")}</small>
+          <small>
+            {t("Profil sportif")} · {period || t("Toutes les saisons")}
+          </small>
           <h1>{person.name}</h1>
           <p>
             {[
@@ -1145,9 +1312,14 @@ export function App() {
           </p>
           <p>{person.body}</p>
         </div>
-        <img width="112" src={qr} alt="QR" />
+        <img className="profileQR" width="112" src={qr} alt="QR" />
       </section>
       {cards}
+      {tab === "report" && (
+        <Snapshot
+          {...{ tab, list, t, alerts, matches, lang, select, filter, urgency }}
+        />
+      )}
       {tab === "cv" ? (
         <section className="panel">
           {heading("Parcours")}
@@ -1194,7 +1366,7 @@ export function App() {
   );
   const money = (kind) =>
     list("cash")
-      .filter((x) => (x.type === "Dépenses") === kind)
+      .filter((x) => !outstanding(x) && (x.type === "Dépenses") === kind)
       .reduce((a, r) => a + r.amount, 0);
   const allowed = person.status === "Majeur" && person.share === "Visible";
   const compatible = list("offer").filter(
@@ -1220,6 +1392,7 @@ export function App() {
   )
     .filter(
       (r) =>
+        (!selected || tab !== "event" || r.date === selected) &&
         (!query ||
           Object.values(r).some((x) =>
             String(t(x)).toLowerCase().includes(query.toLowerCase()),
@@ -1228,12 +1401,22 @@ export function App() {
           (tab === "event"
             ? (filter === "À venir") === soon(r)
             : tab === "offer"
-              ? compatible.includes(r)
+              ? filter === "Compatibilité"
+                ? compatible.includes(r)
+                : r.status === filter
               : tab === "msg"
-                ? filter === "Envoyés"
-                  ? r.sender === role
-                  : r.title === role
-                : r.type === filter)) &&
+                ? filter === "Non lus"
+                  ? r.title === role && !r.read
+                  : filter === "Envoyés"
+                    ? r.sender === role
+                    : r.title === role
+                : tab === "alerts"
+                  ? urgency(r) === filter
+                  : filter === "Liste de suivi"
+                    ? r.watch
+                    : filter === "À encaisser"
+                      ? outstanding(r)
+                      : r.type === filter || r.status === filter)) &&
         (!period || r.date.startsWith(period)),
     )
     .sort((a, b) =>
@@ -1245,10 +1428,20 @@ export function App() {
     tab === "event"
       ? ["À venir", "Passés"]
       : tab === "offer"
-        ? ["Compatibilité"]
+        ? ["Compatibilité", "Active", "En pause", "Fermée"]
         : tab === "msg"
-          ? ["Boîte de réception", "Envoyés"]
-          : schema[tab]?.type || [];
+          ? ["Boîte de réception", "Envoyés", "Non lus"]
+          : tab === "scout"
+            ? ["Liste de suivi"]
+            : tab === "alerts"
+              ? ["En retard", "Sous 7 jours", "De 8 à 30 jours", "Non lus"]
+              : tab === "apply"
+                ? ["En attente", "Acceptée", "Refusée"]
+                : [
+                    ...(schema[tab]?.type || []),
+                    ...(schema[tab]?.status || []),
+                    ...(tab === "cash" ? ["À encaisser"] : []),
+                  ];
   const selectBox = (value, change, values, label) => (
     <select
       aria-label={t(label)}
@@ -1265,33 +1458,51 @@ export function App() {
   const years = selectBox(
     period,
     season,
-    ["", ...new Set(list("perf").map((r) => r.date.slice(0, 4)))],
+    [
+      "",
+      ...new Set(
+        rows
+          .filter((r) =>
+            ["axis", "goal", "perf", "career", "cash"].includes(r.kind),
+          )
+          .map((r) => r.date.slice(0, 4))
+          .sort()
+          .reverse(),
+      ),
+    ],
     "Toutes les saisons",
   );
   const create = () =>
     open(
       tab === "team" ? "cv" : tab,
       tab === "event"
-        ? { date: day(1), time: "10:00" }
+        ? { date: selected || day(1), time: "10:00" }
         : tab === "offer"
           ? { date: day(30) }
           : {},
     );
   const toolbar = (
     <div className="toolbar">
-      {["perf", "cv", "report"].includes(tab) && years}
+      {["perf", "cv", "report", "cash"].includes(tab) && years}
+      {tab === "cash" &&
+        btn(
+          "Exporter en CSV",
+          () =>
+            saveFile(
+              csv(filtered, t),
+              "SportCare.csv",
+              "text/csv;charset=utf-8",
+            ),
+          Download,
+          "soft",
+        )}
       {["cv", "report"].includes(tab) &&
         btn("Exporter en PDF", () => window.print(), Printer, "soft")}
       {tab === "cv" &&
         writable("cv") &&
         btn("Modifier le profil", () => open("cv", person), Pencil)}
       {tab === "event" &&
-        btn(
-          "Exporter le calendrier",
-          () => ics(list("event")),
-          Download,
-          "soft",
-        )}
+        btn("Exporter le calendrier", () => ics(filtered, t), Download, "soft")}
       {tab === "axis" &&
         writable("goal") &&
         levels.some(Boolean) &&
@@ -1317,6 +1528,18 @@ export function App() {
   );
   const records = (
     <>
+      {tab === "event" && (
+        <Week
+          {...{ day, fmt, t, selected, setDate, offset, setOffset }}
+          rows={list("event")}
+        />
+      )}
+      <Snapshot
+        {...{ tab, list, t, alerts, matches, lang, select, filter, urgency }}
+      />
+      {tab === "cash" && (
+        <small>{t("Factures non encaissées exclues du solde.")}</small>
+      )}
       {tab === "perf" && (
         <>
           {cards}
@@ -1325,13 +1548,21 @@ export function App() {
       )}
       {tab === "cash" && (
         <div className="stats">
-          {["Revenus", "Dépenses", "Solde"].map((x, i) => (
+          {["Revenus", "Dépenses", "Solde", "À encaisser"].map((x, i) => (
             <section className="panel" key={x}>
               <small>{t(x)}</small>
               <h2>
-                {[money(false), money(true), money(false) - money(true)][
-                  i
-                ].toLocaleString(lang, { style: "currency", currency: "EUR" })}
+                {[
+                  money(false),
+                  money(true),
+                  money(false) - money(true),
+                  list("cash")
+                    .filter(outstanding)
+                    .reduce((a, r) => a + r.amount, 0),
+                ][i].toLocaleString(lang, {
+                  style: "currency",
+                  currency: "EUR",
+                })}
               </h2>
             </section>
           ))}
@@ -1400,6 +1631,24 @@ export function App() {
           />
           {opts.length > 0 && selectBox(filter, select, ["", ...opts], "Tous")}
         </div>
+        {(query || filter || selected) && (
+          <div className="between results">
+            <small>
+              {filtered.length} · {t("Résultats filtrés")}
+            </small>
+            {btn(
+              "Réinitialiser les filtres",
+              () => {
+                search("");
+                select("");
+                setDate("");
+                season("");
+              },
+              Repeat,
+              "link",
+            )}
+          </div>
+        )}
         {filtered.length ? filtered.map(row) : empty}
       </section>
     </>
@@ -1427,7 +1676,14 @@ export function App() {
               </small>
             </div>
             <div>
-              {m.length} {t("Matchs joués")} · {avg(m.map((r) => r.rating))}/10
+              {role === "Club" ? (
+                t("Données indisponibles")
+              ) : (
+                <>
+                  {m.length} {t("Matchs joués")} · {avg(m.map((r) => r.rating))}
+                  /10
+                </>
+              )}
             </div>
             {btn(
               "Voir le profil",
@@ -1489,17 +1745,35 @@ export function App() {
       {pref}
       <section className="panel">
         {heading("Journal des activités")}
+        <input
+          className="logquery"
+          placeholder={t("Recherche dans le journal")}
+          aria-label={t("Recherche dans le journal")}
+          value={journal}
+          onChange={(e) => findLog(e.target.value)}
+        />
         {data.log.length
-          ? data.log.map((a, i) => (
-              <p key={i}>
-                {new Date(a.date).toLocaleString(lang)} · {a.role && t(a.role)}{" "}
-                ·{" "}
-                {a.label
-                  .split(", ")
-                  .map((x) => t(nav[x]?.[0] || x))
-                  .join(", ")}
-              </p>
-            ))
+          ? data.log
+              .filter((a) =>
+                [
+                  t(a.role),
+                  a.date,
+                  ...a.label.split(", ").map((x) => t(nav[x]?.[0] || x)),
+                ]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(journal.toLowerCase()),
+              )
+              .map((a, i) => (
+                <p key={i}>
+                  {new Date(a.date).toLocaleString(lang)} ·{" "}
+                  {a.role && t(a.role)} ·{" "}
+                  {a.label
+                    .split(", ")
+                    .map((x) => t(nav[x]?.[0] || x))
+                    .join(", ")}
+                </p>
+              ))
           : empty}
       </section>
     </>
@@ -1548,15 +1822,16 @@ export function App() {
   const roleTabs = {
     Sportif:
       "home cv perf event goal axis report career doc deal cash offer apply msg school family",
-    Club: "home team club offer apply msg scout event school report",
+    Club: "home team club offer apply msg scout event",
     Agent: "home team deal cash career doc club offer apply msg event report",
-    Parent: "home family school event msg goal report",
-    Entraîneur: "home team event perf goal axis school scout report",
+    Parent: "home family school event msg goal",
+    Entraîneur: "home team event perf goal axis school scout msg report",
   };
   const link = (k) => {
     let [a, I] = nav[k];
     return (
       <button
+        aria-current={tab === k ? "page" : undefined}
         key={k}
         className={tab === k ? "active" : ""}
         onClick={() => go(k)}
@@ -1570,8 +1845,7 @@ export function App() {
     <>
       <aside className={menu ? "open" : ""}>
         <div className="brand">
-          <Activity size={26} />
-          SportCare <sup>PRO</sup>
+          <Signature />
           <button
             className="mobile"
             onClick={() => toggle(false)}
@@ -1629,6 +1903,7 @@ export function App() {
           >
             <Menu />
           </button>
+          <Product />
           <div className="identity">
             <Lock size={15} />
             {t("Préproduction privée")}
@@ -1671,7 +1946,7 @@ export function App() {
             onClick={() => go("alerts")}
           >
             <Bell />
-            {!!alerts.length && <u />}
+            {!!alerts.length && <u>{alerts.length}</u>}
           </button>
           <div className="avatar">
             {person.name
@@ -1693,6 +1968,10 @@ export function App() {
             ))}
           </select>
         </header>
+        <div className="compactBrand">
+          <Signature />
+          <Product />
+        </div>
         <div className="body">
           <div className="between title">
             <div>
@@ -1724,7 +2003,26 @@ export function App() {
         <div
           className="overlay"
           onKeyDown={(e) => {
-            if (e.key === "Escape" && !busy) edit(null);
+            if (e.key === "Escape" && !busy) {
+              edit(null);
+              fail("");
+            }
+            if (e.key === "Tab") {
+              const fields = [
+                ...e.currentTarget.querySelectorAll(
+                  "input:not(:disabled),button:not(:disabled),textarea,select:not(:disabled)",
+                ),
+              ];
+              const first = fields[0],
+                last = fields.at(-1);
+              if (e.shiftKey && e.target === first) {
+                e.preventDefault();
+                last.focus();
+              } else if (!e.shiftKey && e.target === last) {
+                e.preventDefault();
+                first.focus();
+              }
+            }
           }}
         >
           <form
@@ -1822,7 +2120,11 @@ export function App() {
                     <>
                       <textarea {...props} maxLength="8000" />
                       {modal.kind === "goal" && (
-                        <small>{t("Une action par ligne")}</small>
+                        <small>
+                          {t(
+                            "Une étape par ligne. Les cases cochées déterminent le pourcentage.",
+                          )}
+                        </small>
                       )}
                     </>
                   ) : (
@@ -1856,6 +2158,18 @@ export function App() {
               );
             })}
             {error && <p role="alert">{t(error)}</p>}
+            {conflict && (
+              <label className="consent">
+                <input
+                  type="checkbox"
+                  checked={confirmed === conflict}
+                  onChange={(e) =>
+                    confirmSlot(e.target.checked ? conflict : "")
+                  }
+                />
+                {t("Confirmer ce créneau")}
+              </label>
+            )}
             <div className="toolbar">
               <button className="primary" disabled={busy}>
                 {t(busy ? "Enregistrement…" : "Enregistrer")}

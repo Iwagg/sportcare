@@ -115,7 +115,12 @@ function belongs(s, r, m) {
 }
 export function project(s, m) {
   if (!s) return null;
-  if (m.owner) return { ...s, access: { owner: true, role: m.role } };
+  if (m.owner)
+    return {
+      ...s,
+      rows: s.rows.filter((x) => x.kind !== "doc" || !x.author),
+      access: { owner: true, role: m.role },
+    };
   const p = s.people.find((p) => p.id === m.who);
   check(p);
   const { id, name, club, sport, position, share, status } = p;
@@ -162,7 +167,8 @@ function validate(r) {
       text(r.title) &&
       typeof r.date === "string" &&
       /^\d{4}-\d{2}-\d{2}$/.test(r.date) &&
-      Number.isFinite(Date.parse(r.date)),
+      Number.isFinite(Date.parse(r.date)) &&
+      new Date(r.date).toISOString().slice(0, 10) === r.date,
     400,
   );
   check(
@@ -194,6 +200,18 @@ function validate(r) {
     if (Object.hasOwn(values, k))
       check(Number.isFinite(v) && v >= 0 && v <= values[k], 400);
   }
+  for (const key of ["watch", "paid", "read", "archive"])
+    if (Object.hasOwn(r, key)) check(typeof r[key] === "boolean", 400);
+  if (r.kind === "cash")
+    check(
+      typeof r.amount === "number" && (!r.paid || r.type === "Facture"),
+      400,
+    );
+  if (r.kind === "perf")
+    check(
+      Number.isFinite(r.rating) && ["Match", "Entraînement"].includes(r.type),
+      400,
+    );
   if (r.body != null)
     check(typeof r.body === "string" && r.body.length <= 16000, 400);
   if (r.file)

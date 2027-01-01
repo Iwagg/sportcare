@@ -1,6 +1,6 @@
 import { dataRoute } from "./db.js";
 const page =
-  '<!doctype html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SportCare Pro</title><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"></head><body><div id="root"></div><script src="/app.js" defer></script></body></html>';
+  '<!doctype html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SportCare Pro · THALYOS Sport Management</title><link rel="icon" type="image/svg+xml" href="/thalyos.svg"><meta name="theme-color" content="#01152D"><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"></head><body><div id="root"></div><script src="/app.js" defer></script></body></html>';
 export default {
   async fetch(req, env) {
     const url = new URL(req.url),
@@ -26,11 +26,14 @@ export default {
       });
     if (!user) return respond(null, 401);
     if (p === "/") return respond(page, 200, "text/html;charset=UTF-8");
-    if (p === "/photo")
+    if (
+      Object.hasOwn(assets, p) &&
+      ["font/woff2", "image/jpeg"].includes(assets[p][1])
+    )
       return respond(
         Uint8Array.from(atob(assets[p][0]), (x) => x.charCodeAt(0)),
         200,
-        "image/jpeg",
+        assets[p][1],
       );
     if (Object.hasOwn(assets, p))
       return respond(...[assets[p][0], 200, assets[p][1]]);

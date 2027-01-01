@@ -1,3 +1,8 @@
 dist/
 site.tar.gz
 node_modules/
+
+weasyprint-*/
+.env*
+app/thalyos.jpg
+.openai/

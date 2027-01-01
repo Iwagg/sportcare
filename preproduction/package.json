@@ -9,6 +9,8 @@
     "test": "node scripts/test.mjs && node scripts/roles.mjs && node scripts/buttons.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource-variable/noto-sans-arabic": "^6.0.1",
     "esbuild": "^0.25.12",
     "lucide-react": "^0.344.0",
     "pdfjs-dist": "^4.10.38",

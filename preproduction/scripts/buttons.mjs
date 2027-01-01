@@ -149,6 +149,19 @@ try {
   await click(button("Fermer", "aside"));
   await click("Actualiser");
   await click("Notifications");
+  assert(all(".row").length > 0);
+  assert.equal(
+    all(".buckets b").reduce((n, b) => n + Number(b.textContent), 0),
+    all(".row").length,
+  );
+  for (const bucket of all(".buckets button")) {
+    await click(bucket);
+    assert.equal(
+      all(".row").length,
+      Number(bucket.querySelector("b").textContent),
+    );
+    await click(bucket);
+  }
   await nav("Tableau de bord");
   await click($(".agenda"));
   await cancel();
@@ -157,6 +170,8 @@ try {
   await click($(".link"));
   await nav("Tableau de bord");
   await click("Voir le profil");
+  assert.equal($(".reportBrand img").getAttribute("src"), "/thalyos.jpg");
+  assert.equal($(".reportBrand .product").textContent, "SportCare PRO");
   await click("Exporter en PDF");
   await click("Modifier le profil");
   await form({ name: "Yanis Pilote" });
@@ -176,9 +191,16 @@ try {
   await toolbar();
   await form({ title: "Séance de test" });
   await click("Exporter le calendrier");
+  await click("Semaine suivante");
+  await click("Semaine précédente");
+  await click("Aujourd’hui");
+  await click($(".week button"));
+  await click("Toutes les dates");
   await nav("Objectifs");
   await toolbar();
   await form({ title: "Objectif test", body: "Étape 1\nÉtape 2" });
+  await click("Planifier une séance");
+  await cancel();
   await click("Étape 1");
   await click("Terminé");
   await nav("Progression");
@@ -188,6 +210,8 @@ try {
   assert($(".checks button"));
   await click($(".checks button"));
   await nav("Bilans");
+  assert.equal($(".reportBrand img").getAttribute("src"), "/thalyos.jpg");
+  assert.equal($(".reportBrand .product").textContent, "SportCare PRO");
   await click("Exporter en PDF");
   await nav("Carrière");
   await click("Suivant");
@@ -202,6 +226,13 @@ try {
       await form();
     }
   }
+  await nav("Finances");
+  await toolbar();
+  await form({ type: "Facture", title: "Test facture", amount: 123 });
+  await click("Marquer encaissée");
+  await click("Annuler l’encaissement");
+  await click("Exporter en CSV");
+  assert(files.includes("SportCare.csv"));
   await nav("Documents");
   await toolbar();
   file = new w.File(["video"], "test.mp4", { type: "video/mp4" });
@@ -228,7 +259,7 @@ try {
   await nav("Candidatures");
   await click("Acceptée");
   await click("Proposer un essai");
-  await form();
+  await form({ time: "17:37" });
   await click("Nouveau message");
   await form({ title: "Sportif", body: "Bienvenue" });
   await role("Sportif");
@@ -254,6 +285,11 @@ try {
     await toolbar();
     await form();
   }
+  await nav("Scouting");
+  await click("Suivre");
+  await click("Retirer du suivi");
+  await nav("Famille");
+  await click(button("Autorisé", ".row"));
   await nav("Sportifs");
   await toolbar();
   await form({ name: "Nouveau sportif" });

@@ -51,16 +51,14 @@ const person = {
   sport: "Football",
   weight: 77,
 };
-const members = roles
-  .slice(0, 5)
-  .map((role, i) => ({
-    role,
-    id: uid(),
-    who,
-    email: "role" + i + "@example.test",
-    enabled: true,
-    club,
-  }));
+const members = roles.slice(0, 5).map((role, i) => ({
+  role,
+  id: uid(),
+  who,
+  email: "role" + i + "@example.test",
+  enabled: true,
+  club,
+}));
 const [sport, agent, team, coach, parent] = members.map(
   (x) => x.email.split("@")[0],
 );
@@ -70,7 +68,7 @@ await put("owner", {
     row("club", { id: club, status: "Vérifié" }),
     row("cash", { amount: 60 }),
     row("event", { type: "Rendez-vous médical", time: "10:00" }),
-    row("perf", { who: second }),
+    row("perf", { who: second, rating: 7, type: "Match" }),
   ],
   members,
 });
@@ -99,7 +97,7 @@ await add(parent, row("family", { status: "Autorisé" }));
 assert((await get(sport)).rows.some((x) => x.kind === "family"));
 await add(agent, row("deal", { start: "2026-01-01", amount: 20 }));
 assert((await get(sport)).rows.some((x) => x.kind === "deal"));
-await add(parent, row("cash"), 403);
+await add(parent, row("cash", { amount: 10 }), 403);
 await add(coach, row("goal", { who: second }), 403);
 let offer = row("offer", {
   clubId: club,
@@ -127,12 +125,20 @@ a.rows.find((x) => x.kind === "msg").read = true;
 await put(sport, a);
 assert((await get(team)).rows.find((x) => x.kind === "msg").read);
 assert(!(await get(parent)).rows.find((x) => x.kind === "msg"));
+await add(sport, row("doc", { title: "Pièce privée", body: "Texte réservé" }));
+assert(!(await get("owner")).rows.some((x) => x.kind === "doc"));
+await add(
+  coach,
+  row("perf", { type: "Match", rating: 6, date: "2027-02-29" }),
+  400,
+);
 let old = await get(agent);
 await put(agent, old, 409, f.rev - 1);
 let admin = await get("owner");
 admin.members[1].enabled = false;
 await put("owner", admin);
 await get(agent, 403);
+assert((await get(sport)).rows.some((x) => x.body === "Texte réservé"));
 const file = "/files/" + uid();
 let response = await run(
   file,
