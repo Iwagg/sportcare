@@ -1505,3 +1505,244 @@ Object.assign(LANG,{
 "Factures non encaissées exclues du solde.":["Unpaid invoices are excluded from the balance.","Las facturas pendientes no se incluyen en el saldo.","Faturas por receber não entram no saldo.","لا يشمل الرصيد الفواتير غير المحصّلة."],
 "Créneau libre":["Available","Disponible","Disponível","موعد متاح"]
 })
+Object.assign(LANG,{
+ "Durée en minutes": [
+  "Duration in minutes",
+  "Duración en minutos",
+  "Duração em minutos",
+  "المدة بالدقائق"
+ ],
+ "Fuseau horaire": [
+  "Time zone",
+  "Zona horaria",
+  "Fuso horário",
+  "المنطقة الزمنية"
+ ],
+ "Semaines, première comprise": [
+  "Weeks including the first",
+  "Semanas incluida la primera",
+  "Semanas incluindo a primeira",
+  "عدد الأسابيع بما فيها الأول"
+ ],
+ "Effort ressenti sur 10": [
+  "Perceived effort out of 10",
+  "Esfuerzo percibido sobre 10",
+  "Esforço percebido em 10",
+  "الجهد المحسوس من 10"
+ ],
+ "Compétition": [
+  "Competition",
+  "Competición",
+  "Competição",
+  "المسابقة"
+ ],
+ "Contrat associé": [
+  "Related contract",
+  "Contrato asociado",
+  "Contrato associado",
+  "العقد المرتبط"
+ ],
+ "Mensualités pour une facture": [
+  "Monthly invoice instalments",
+  "Cuotas mensuales de la factura",
+  "Parcelas mensais da fatura",
+  "عدد الأقساط الشهرية للفاتورة"
+ ],
+ "Charge déclarée": [
+  "Reported load",
+  "Carga declarada",
+  "Carga declarada",
+  "الحمل التدريبي المسجل"
+ ],
+ "7 derniers jours": [
+  "Last 7 days",
+  "Últimos 7 días",
+  "Últimos 7 dias",
+  "آخر 7 أيام"
+ ],
+ "7 jours précédents": [
+  "Previous 7 days",
+  "7 días anteriores",
+  "7 dias anteriores",
+  "الأيام السبعة السابقة"
+ ],
+ "Minutes × effort · séances renseignées / total": [
+  "Minutes × effort · rated sessions / total",
+  "Minutos × esfuerzo · sesiones valoradas / total",
+  "Minutos × esforço · sessões avaliadas / total",
+  "الدقائق × الجهد · الحصص المقيّمة من الإجمالي"
+ ],
+ "Comparer par": [
+  "Compare by",
+  "Comparar por",
+  "Comparar por",
+  "المقارنة حسب"
+ ],
+ "Sélectionnez Suivre pour comparer.": [
+  "Select Follow to compare.",
+  "Pulsa Seguir para comparar.",
+  "Selecione Seguir para comparar.",
+  "اختر المتابعة لإجراء المقارنة."
+ ],
+ "Reçu": [
+  "Received",
+  "Recibido",
+  "Recebido",
+  "المبلغ المستلم"
+ ],
+ "Reste": [
+  "Balance due",
+  "Pendiente",
+  "Pendente",
+  "المبلغ المتبقي"
+ ],
+ "Versement partiel": [
+  "Partial payment",
+  "Pago parcial",
+  "Pagamento parcial",
+  "دفعة جزئية"
+ ],
+ "Ajouter le versement": [
+  "Add payment",
+  "Añadir pago",
+  "Adicionar pagamento",
+  "إضافة الدفعة"
+ ],
+ "Réinitialiser les versements": [
+  "Reset payments",
+  "Restablecer pagos",
+  "Repor pagamentos",
+  "تصفير الدفعات"
+ ],
+ "Importer un calendrier": [
+  "Import calendar",
+  "Importar calendario",
+  "Importar calendário",
+  "استيراد التقويم"
+ ],
+ "Événements horaires simples uniquement. Réimport par identifiant, sans suppression.": [
+  "Single timed events only. Reimport by ID without deletion.",
+  "Solo eventos únicos con hora. Reimportación por identificador sin borrar.",
+  "Apenas eventos únicos com hora. Reimportar por identificador sem apagar.",
+  "مواعيد محددة الوقت وغير متكررة فقط. تحديث بالمعرّف دون حذف."
+ ],
+ "Format non pris en charge": [
+  "Unsupported format",
+  "Formato no compatible",
+  "Formato não suportado",
+  "صيغة غير مدعومة"
+ ],
+ "Changements": [
+  "Changes",
+  "Cambios",
+  "Alterações",
+  "التغييرات"
+ ],
+ "Ignorés": [
+  "Skipped",
+  "Omitidos",
+  "Ignorados",
+  "تم تجاهلها"
+ ],
+ "Confirmer l’import": [
+  "Confirm import",
+  "Confirmar importación",
+  "Confirmar importação",
+  "تأكيد الاستيراد"
+ ],
+ "Lu et approuvé": [
+  "Read and approved",
+  "Leído y aprobado",
+  "Lido e aprovado",
+  "قرأت ووافقت"
+ ],
+ "Visa interne": [
+  "Internal approval",
+  "Aprobación interna",
+  "Aprovação interna",
+  "اعتماد داخلي"
+ ],
+ "Suivi interne uniquement, sans signature certifiée.": [
+  "For internal tracking only, no certified signature.",
+  "Solo seguimiento interno, sin firma certificada.",
+  "Apenas controlo interno, sem assinatura certificada.",
+  "للمتابعة الداخلية فقط دون توقيع معتمد."
+ ],
+ "Événement imminent": [
+  "Upcoming event",
+  "Evento próximo",
+  "Evento próximo",
+  "موعد قريب"
+ ],
+ "Rappels du navigateur": [
+  "Browser reminders",
+  "Recordatorios del navegador",
+  "Lembretes do navegador",
+  "تذكيرات المتصفح"
+ ],
+ "Profil actif, application ouverte uniquement.": [
+  "Active profile while the app is open only.",
+  "Solo con la aplicación abierta y el perfil activo.",
+  "Apenas com a aplicação aberta e o perfil ativo.",
+  "للملف النشط عند فتح التطبيق فقط."
+ ],
+ "Désactivé": [
+  "Off",
+  "Desactivado",
+  "Desativado",
+  "متوقف"
+ ],
+ "Notifications indisponibles": [
+  "Notifications unavailable",
+  "Notificaciones no disponibles",
+  "Notificações indisponíveis",
+  "الإشعارات غير متاحة"
+ ],
+ "Organisations": [
+  "Organizations",
+  "Organizaciones",
+  "Organizações",
+  "المؤسسات"
+ ],
+ "Espaces séparés, sans invitation automatique.": [
+  "Separate spaces without automatic invitations.",
+  "Espacios separados sin invitación automática.",
+  "Espaços separados sem convite automático.",
+  "مساحات منفصلة دون دعوات تلقائية."
+ ],
+ "Nouvelle organisation": [
+  "New organization",
+  "Nueva organización",
+  "Nova organização",
+  "مؤسسة جديدة"
+ ],
+ "Créer un espace": [
+  "Create space",
+  "Crear espacio",
+  "Criar espaço",
+  "إنشاء مساحة"
+ ],
+ "Nouveau sportif": [
+  "New athlete",
+  "Nuevo deportista",
+  "Novo atleta",
+  "رياضي جديد"
+ ],
+ "Heure inexistante": [
+  "Nonexistent local time",
+  "Hora local inexistente",
+  "Hora local inexistente",
+  "التوقيت المحلي غير موجود"
+ ],
+ "Seuls les versements reçus sont comptabilisés.": [
+  "Only received payments count.",
+  "Solo se contabilizan los pagos recibidos.",
+  "Apenas pagamentos recebidos são contabilizados.",
+  "تُحتسب الدفعات المستلمة فقط."
+ ]
+})
+
+Object.assign(LANG,{
+"Exporter le visa":["Export approval","Exportar aprobación","Exportar aprovação","تصدير الاعتماد"],
+"Annuler le dernier versement":["Undo last payment","Anular el último pago","Anular último pagamento","إلغاء آخر دفعة"]})
+Object.assign(LANG,{"Historique des décisions":["Decision history","Historial de decisiones","Histórico de decisões","سجل القرارات"]})

@@ -1,3 +1,4 @@
+import { instant, range, cents } from "../app/operations.js";
 export const roles = [
   "Sportif",
   "Agent",
@@ -192,7 +193,7 @@ function validate(r) {
     400,
   );
   for (const [k, v] of Object.entries(r)) {
-    if (["clips", "checked"].includes(k)) {
+    if (["clips", "checked", "receipts", "decisions"].includes(k)) {
       check(Array.isArray(v) && v.length < 1000, 400);
       continue;
     }
@@ -218,6 +219,29 @@ function validate(r) {
     check(r.kind === "doc" && /^\/files\/[a-f0-9-]{36}$/.test(r.file), 400);
   if (r.kind === "deal") check(r.start <= r.date, 400);
   if (r.kind === "event") check(/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time), 400);
+  for (const key of ["criterion0", "criterion1", "criterion2", "effort"])
+    if (key in r) check(range(r[key], 0, 10), 400);
+  if (r.kind === "event") {
+    if ("duration" in r) check(range(r.duration, 1, 1440), 400);
+    if ("zone" in r) {
+      check(text(r.zone, 80), 400);
+      try {
+        check(Number.isFinite(instant(r)), 400);
+      } catch {
+        check(false, 400);
+      }
+    }
+    if ("external" in r)
+      check(text(r.external, 200) && !/[\r\n]/.test(r.external), 400);
+  }
+  if (r.kind === "cash") {
+    check(Math.abs(r.amount * 100 - cents(r.amount)) < 0.0001, 400);
+    if ("partial" in r)
+      check(
+        r.type === "Facture" && range(r.partial, 0, cents(r.amount) - 1),
+        400,
+      );
+  }
   if (r.clips)
     check(
       r.clips.every((c) => Number.isFinite(c.at) && text(c.text, 2000)),
@@ -410,11 +434,105 @@ export function change(state, body, m, actor) {
           ),
       );
     }
+    if (r.kind === "cash" && r.type === "Facture") {
+      const oldPart = before?.partial || 0,
+        nextPart = r.partial || 0;
+      const receipts = [...(before?.receipts || [])];
+      if (nextPart !== oldPart) {
+        check(!before?.paid && !r.paid, 400);
+        if (nextPart < oldPart) {
+          check(
+            receipts.length > 0 && nextPart === oldPart - receipts.at(-1).cents,
+            400,
+          );
+          receipts.pop();
+        } else {
+          check(receipts.length < 500, 400);
+          receipts.push({
+            cents: nextPart - oldPart,
+            at: new Date().toISOString(),
+          });
+        }
+        log.push("Versement partiel");
+      }
+      if (receipts.length) r.receipts = receipts;
+      else delete r.receipts;
+    } else {
+      check(!before?.partial, 400);
+      delete r.receipts;
+    }
+    if (r.kind === "cash" && r.contract && r.contract !== before?.contract)
+      check(
+        body.rows.some(
+          (x) =>
+            x.kind === "deal" &&
+            x.who === r.who &&
+            x.id === r.contract &&
+            !x.archive,
+        ),
+        400,
+      );
+    if (r.kind === "deal") {
+      const fields = [
+        "title",
+        "type",
+        "date",
+        "start",
+        "amount",
+        "body",
+        "status",
+      ];
+      if (before?.ackAt) {
+        if (fields.some((k) => r[k] !== before[k])) {
+          delete r.ackAt;
+          delete r.ackName;
+          delete r.ackRole;
+          delete r.ackActor;
+        } else
+          for (const k of ["ackAt", "ackName", "ackRole", "ackActor"])
+            r[k] = before[k];
+      } else if (r.ackName) {
+        check(
+          before &&
+            !before.archive &&
+            before.status !== "Terminé" &&
+            text(r.ackName, 80) &&
+            r.ackName.trim().length >= 2 &&
+            fields.every((k) => r[k] === before[k]),
+          400,
+        );
+        r.ackAt = new Date().toISOString();
+        r.ackRole = m.role;
+        r.ackActor = m.id || "owner";
+        log.push("Visa interne");
+      } else check(!r.ackAt && !r.ackRole && !r.ackActor, 400);
+    }
+    if (r.kind === "apply") {
+      const decisions = [...(before?.decisions || [])];
+      if (before && before.status !== r.status) {
+        check(["Acceptée", "Refusée", "En attente"].includes(r.status), 400);
+        decisions.push({
+          date: new Date().toISOString(),
+          role: m.role,
+          status: r.status,
+        });
+      }
+      if (decisions.length) r.decisions = decisions.slice(-100);
+      else delete r.decisions;
+    } else delete r.decisions;
     changed.push(r);
     all.set(r.id, r);
     log.push(r.kind);
   }
   s.rows = [...changed, ...s.rows.filter((x) => all.get(x.id) === x)];
+  check(
+    unique(
+      s.rows
+        .filter((r) => r.kind === "event" && r.external && !r.archive)
+        .map((r) => r.who + "|" + r.external),
+    ),
+    400,
+  );
   for (const r of s.rows)
     if (r.kind === "offer" && !r.clubId) {
       const c = s.rows.find(

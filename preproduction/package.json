@@ -6,7 +6,7 @@
     "build": "bash scripts/build.sh",
     "validate": "node scripts/validate-artifact.mjs",
     "dev": "node scripts/dev.mjs",
-    "test": "node scripts/test.mjs && node scripts/roles.mjs && node scripts/buttons.mjs"
+    "test": "node scripts/test.mjs && node scripts/roles.mjs && node scripts/buttons.mjs && node scripts/operations.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.2",

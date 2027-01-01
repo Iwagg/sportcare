@@ -182,15 +182,33 @@ try {
   await form();
   await nav("Performances");
   await click("Modifier");
-  await form({ minutes: 77 });
+  await form({ minutes: 77, effort: 8, competition: "National" });
+  assert($(".extra").textContent.includes("616"));
   await click("Archiver");
   await nav("Paramètres");
   await click("Archives");
   await click("Restaurer");
   await nav("Planning");
   await toolbar();
-  await form({ title: "Séance de test" });
+  await form({ title: "Séance de test", repeat: 2 }, true);
+  assert($("[role=alert]").textContent.includes("Horaire déjà pris"));
+  await click($(".consent input"));
+  await form();
+  assert.equal(
+    f.data.rows.filter((r) => r.title === "Séance de test").length,
+    2,
+  );
   await click("Exporter le calendrier");
+  const cal = $('input[accept^=".ics"]');
+  const eventText =
+    "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:import-test\r\nDTSTART:20281209T110000Z\r\nSUMMARY:Tournoi\r\nEND:VEVENT\r\nEND:VCALENDAR";
+  Object.defineProperty(cal, "files", {
+    value: [{ size: eventText.length, text: async () => eventText }],
+  });
+  cal.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await delay();
+  await click("Confirmer l’import");
+  assert(f.data.rows.some((x) => x.external === "import-test"));
   await click("Semaine suivante");
   await click("Semaine précédente");
   await click("Aujourd’hui");
@@ -229,10 +247,59 @@ try {
   await nav("Finances");
   await toolbar();
   await form({ type: "Facture", title: "Test facture", amount: 123 });
+  const input = $(".row details input");
+  const fill = (input, value) => {
+    Object.getOwnPropertyDescriptor(
+      w.HTMLInputElement.prototype,
+      "value",
+    ).set.call(input, value);
+    input.dispatchEvent(new w.Event("input", { bubbles: true }));
+  };
+  await click($(".row details summary"));
+  fill(input, "23.50");
+  await delay();
+  await click("Ajouter le versement");
+  assert.equal(
+    f.data.rows.find((x) => x.title === "Test facture").partial,
+    2350,
+  );
+  fill($(".row details input"), "10");
+  await delay();
+  await click("Ajouter le versement");
+  assert.equal(
+    f.data.rows.find((x) => x.title === "Test facture").receipts.length,
+    2,
+  );
+  await click("Annuler le dernier versement");
+  assert.equal(
+    f.data.rows.find((x) => x.title === "Test facture").partial,
+    2350,
+  );
   await click("Marquer encaissée");
   await click("Annuler l’encaissement");
+  assert($(".row .extra").textContent.includes("99,50"));
+  await toolbar();
+  await form({
+    type: "Facture",
+    title: "Saison",
+    amount: 100,
+    parts: 3,
+    date: "2027-01-31",
+  });
+  assert.equal(
+    f.data.rows.filter((r) => r.title.startsWith("Saison ·")).length,
+    3,
+  );
   await click("Exporter en CSV");
   assert(files.includes("SportCare.csv"));
+  await nav("Contrats");
+  await click($(".row details summary"));
+  fill($(".row details input"), "Test interne");
+  await delay();
+  await click("Lu et approuvé");
+  assert(f.data.rows.some((r) => r.ackAt && r.ackName === "Test interne"));
+  await click("Exporter le visa");
+  assert(files.includes("SportCare-visa.json"));
   await nav("Documents");
   await toolbar();
   file = new w.File(["video"], "test.mp4", { type: "video/mp4" });
@@ -258,6 +325,11 @@ try {
   await role("Club");
   await nav("Candidatures");
   await click("Acceptée");
+  assert(
+    f.data.rows.some(
+      (r) => r.kind === "apply" && r.decisions?.at(-1)?.status === "Acceptée",
+    ),
+  );
   await click("Proposer un essai");
   await form({ time: "17:37" });
   await click("Nouveau message");
@@ -287,7 +359,10 @@ try {
   }
   await nav("Scouting");
   await click("Suivre");
+  assert($(".candidate"));
+  await choose($(".extra select"), "criterion1");
   await click("Retirer du suivi");
+  assert(!$(".candidate"));
   await nav("Famille");
   await click(button("Autorisé", ".row"));
   await nav("Sportifs");
@@ -336,6 +411,27 @@ try {
       }
     }
   }
+  await nav("Administration");
+  fill($('input[placeholder="Nouvelle organisation"]'), "Pilote B");
+  await delay();
+  await click("Créer un espace");
+  assert($('a[href^="/?org="]'));
+  await nav("Paramètres");
+  w.Notification = class {
+    static permission = "granted";
+    static requestPermission() {
+      return Promise.resolve("granted");
+    }
+  };
+  await choose($(".extra select"), "15");
+  assert.equal(w.localStorage.lead, "15");
+  await choose($(".extra select"), "0");
+  await choose($("header select"), "ar");
+  assert.equal(d.documentElement.dir, "rtl");
+  await click(all(".side button")[3]);
+  await toolbar();
+  assert($("[name=duration]") && $("[name=zone]") && $("[name=repeat]"));
+  await click($("[role=dialog] button"));
   assert.equal(prints, 2);
   assert(files.includes("SportCare.ics") && files.includes("SportCare.json"));
   assert.deepEqual(errors, []);

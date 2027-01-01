@@ -1,6 +1,6 @@
 # SportCare Pro • Préproduction privée
 
-Édition V3.1 du 1er janvier 2027. La branche de travail conserve le projet Bolt à la racine et le pilote autonome dans le dossier preproduction. Lancer les commandes depuis ce dossier. Le code hébergé utilise ce dossier comme racine. Aucune migration à exécuter sur la base historique.
+Édition V3.2 du 1er janvier 2027. La branche de travail conserve le projet Bolt à la racine et le pilote autonome dans le dossier preproduction. Lancer les commandes depuis ce dossier. Le code hébergé utilise ce dossier comme racine. Aucune migration à exécuter sur la base historique.
 
 ## Prise en main
 
@@ -33,3 +33,18 @@ Photo de démonstration par [Skiking Photos sur Unsplash](https://unsplash.com/p
 
 ## Identité visuelle THALYOS Sport Management
 La préproduction privée utilise app/thalyos.jpg. En son absence, le dépôt public génère un lettrage de substitution. Le manifeste privé de déploiement reste hors du dépôt. Le cadre de présentation masque les marges du carré de 1 254 px sans modifier le fichier. Le nom SportCare Pro identifie le produit. Le logo reste dans son sens d’origine en arabe. Les polices Inter et Noto Sans Arabic et leurs licences sont servies par le site. Les composants Signature et Product sont communs aux six espaces, aux vues mobiles et aux bilans. La palette utilise le bleu nuit #01152D et le vert #00D47F avec texte bleu nuit. Les actions textuelles sur blanc utilisent #006B4C. Vérifier les exports dans les deux sens de lecture avant de modifier les proportions du logo.
+
+## V3.2 • Guide des nouveautés
+
+- **Performances.** Ajouter une séance avec sa durée en minutes, l'effort déclaré de 0 à 10 et la compétition éventuelle. La charge ne compte que les lignes renseignées. Les tirets signalent une absence de saisie. Le sélecteur de compétition concerne cette synthèse.
+- **Planning.** Créer une séance de 1 à 1 440 minutes. Le nombre de semaines comprend le premier rendez-vous. La série crée des séances indépendantes à heure locale constante. Si un créneau se chevauche, contrôler la série avant de confirmer. Une heure locale inexistante bloque l'enregistrement. Les anciennes séances sans durée valent 60 minutes. Sans fuseau indiqué, l'heure est celle du navigateur.
+- **Fichier de calendrier.** Importer un fichier ICS de 500 ko et 100 événements maximum. Vérifier les changements avant validation. Les événements horaires simples utilisent leur UID. Le réimport met à jour les événements importés et ne retire aucun événement absent. Les séries externes doivent être développées en événements indépendants avant import. Les événements natifs réimportés conservent leur version SportCare. Les journées entières et règles de récurrence ne sont pas prises en charge. L'export inclut une alarme si les rappels sont activés.
+- **Paramètres.** Activer un délai puis accepter les notifications dans un navigateur compatible. Le profil actif est contrôlé à l'ouverture et toutes les 30 secondes tant que la page reste active. L’alerte n’affiche ni nom, ni détail d’un rendez-vous.
+- **Scouting.** Renseigner les trois dimensions facultatives. Cliquer sur Suivre pour ajouter une fiche au comparateur, puis choisir le critère de tri. Les notes manquantes arrivent en dernier. Les décisions de candidature prises à partir de la V3.2 conservent leur historique, limité aux 100 dernières.
+- **Finances.** Lors de l’ajout d’une facture, choisir un contrat et 1 à 24 mensualités. La première date détermine les suivantes, ramenées au dernier jour du mois si nécessaire. Les centimes restants sont répartis en commençant par la première échéance. Chaque échéance est indépendante. Versement partiel enregistre une somme reçue. Marquer encaissée règle le solde de suivi. Annuler l’encaissement restitue le cumul partiel précédent. Le filtre annuel classe ces montants selon la date de facture et ne constitue pas un journal comptable bancaire.
+- **Contrats.** Ouvrir Visa interne, relire et inscrire le nom. Le serveur fixe l’heure et l’identité technique du compte connecté. Le rôle simulé du propriétaire reste celui du compte administrateur pour le visa. Le téléchargement JSON contient les termes et le visa. Modifier les termes ou le statut retire ce visa. Ce suivi interne ne vérifie pas l’identité civile.
+- **Administration.** Créer un espace, puis ouvrir son lien. Un profil de départ privé est proposé. Personnaliser et sauvegarder le profil. Le lien THALYOS revient au pilote existant. Les affectations et les fichiers sont propres à chaque espace. Aucun compte n’est invité automatiquement.
+
+### Exploitation V3.2
+
+La migration additive database/002_organizations.sql complète 001. Elle est déjà appliquée sur sportcare-preprod. Ne pas la rejouer. Le point d’entrée historique reste inchangé pour l’espace initial. Le paramètre org sélectionne un espace séparé. Les profils et entrées des nouveaux espaces sont relationnels et chaque espace utilise une révision pour prévenir les écrasements. La limite de 900 000 caractères par écriture et la lecture complète d’un espace subsistent. Les accès passent par le serveur privé. Pour revenir à la version précédente, redéployer la source privée 44fd2fa en conservant les nouvelles tables. Les nouveaux espaces ne seront visibles qu’avec la V3.2. Prévoir un exercice de restauration avant tout usage sur données réelles.

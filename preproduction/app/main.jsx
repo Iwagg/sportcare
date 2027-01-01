@@ -1,3 +1,25 @@
+import { scoped, org } from "./scope";
+import {
+  instant,
+  end,
+  overlap,
+  series,
+  splitBill,
+  received,
+  remains,
+  cents,
+  iso,
+} from "./operations";
+import {
+  Extra,
+  Load,
+  Compare,
+  Bill,
+  CalendarInput,
+  Receipt,
+  Reminders,
+  Organizations,
+} from "./extensions";
 import { Week, Snapshot, csv, due, outstanding } from "./insights";
 import { can } from "../worker/access";
 import Accounts from "./accounts";
@@ -77,9 +99,8 @@ const $ = document.documentElement,
       String(d.getDate()).padStart(2, "0"),
     ].join("-");
   },
-  stamp = (r) => r.date + "T" + (r.time || "23:59"),
-  soon = (r) => new Date(stamp(r)) >= new Date(),
-  sort = (a, b) => stamp(a).localeCompare(stamp(b)),
+  soon = (r) => instant(r) >= Date.now(),
+  sort = (a, b) => instant(a) - instant(b),
   avg = (a) =>
     a.length
       ? (a.reduce((s, n) => s + Number(n), 0) / a.length).toFixed(1)
@@ -377,21 +398,32 @@ const ics = (rows, t) =>
       "PRODID:-//THALYOS Sport Management//SportCare Pro//FR",
       ...rows.flatMap((r) => [
         "BEGIN:VEVENT",
-        "UID:" + r.id + "@sportcare",
+        "UID:" + escapeIcs(r.external || r.id + "@sportcare"),
         "DTSTAMP:" + new Date().toISOString().replace(/[-:]|\.\d+/g, ""),
-        "DTSTART:" + stamp(r).replace(/[-:]/g, "") + "00",
+        "DTSTART:" + iso(instant(r)),
+        "DTEND:" + iso(end(r)),
         "SUMMARY:" + escapeIcs(t(r.title)),
         "LOCATION:" + escapeIcs(t(r.place || "")),
+        ...([5, 15, 30, 60, 1440].includes(Number(localStorage.lead))
+          ? [
+              "BEGIN:VALARM",
+              "TRIGGER:-PT" + Number(localStorage.lead) + "M",
+              "ACTION:DISPLAY",
+              "DESCRIPTION:SportCare Pro",
+              "END:VALARM",
+            ]
+          : []),
         "END:VEVENT",
       ]),
       "END:VCALENDAR",
-    ].join("\r\n"),
+    ].join("\r\n") + "\r\n",
     "SportCare.ics",
     "text/calendar",
   );
 let rev = '"new"';
 export function App() {
   const [data, set] = state(null),
+    [orgName, setOrgName] = state(""),
     [lang, language] = state(localStorage.lang || "fr"),
     [tab, page] = state("home"),
     [who, pick] = state(""),
@@ -424,7 +456,7 @@ export function App() {
   $.lang = lang;
   $.className = dark ? "dark" : "";
   useEffect(() => {
-    fetch("/data")
+    fetch(scoped("/data"))
       .then(async (r) => {
         if (!r.ok) {
           fail(
@@ -435,8 +467,32 @@ export function App() {
         rev = '"' + r.headers.get("x-revision") + '"';
         const value = await r.json();
         if (value?.access && !value.access.owner) as(value.access.role);
+        if (org && (!value || value.access?.owner))
+          fetch("/organizations")
+            .then((r) => r.json())
+            .then((items) =>
+              setOrgName(items.find((o) => o.id === org)?.name || ""),
+            )
+            .catch(() => {});
         const next = value || {
-          ...sample(),
+          ...(org
+            ? {
+                people: [
+                  {
+                    id: id(),
+                    name: t("Nouveau sportif"),
+                    sport: sports[0],
+                    position: pos[0],
+                    club: "",
+                    country: "",
+                    status: "Majeur",
+                    share: "Privé",
+                  },
+                ],
+                rows: [],
+                log: [],
+              }
+            : sample()),
           access: { owner: true },
           members: [],
         };
@@ -492,7 +548,7 @@ export function App() {
   async function reload() {
     wait(true);
     try {
-      const res = await fetch("/data");
+      const res = await fetch(scoped("/data"));
       if (res.status === 401 || res.status === 403) {
         set(null);
         edit(null);
@@ -577,7 +633,7 @@ export function App() {
       250,
     );
     try {
-      let r = await fetch("/data", {
+      let r = await fetch(scoped("/data"), {
         method: "PUT",
         body: JSON.stringify(next),
         headers: {
@@ -586,6 +642,11 @@ export function App() {
           "content-type": "application/json",
         },
       });
+      if (r.status === 401 || r.status === 403) {
+        set(null);
+        edit(null);
+        return fail("Accès non autorisé");
+      }
       if (!r.ok)
         throw Error(
           r.status === 409
@@ -635,7 +696,7 @@ export function App() {
         let path = "/files/" + id();
         wait(true);
         try {
-          let r = await fetch(path, {
+          let r = await fetch(scoped(path), {
             method: "PUT",
             headers: { "x-sportcare": "1" },
             body: x,
@@ -660,15 +721,57 @@ export function App() {
         } finally {
           wait(false);
         }
+      } else if (
+        [
+          "effort",
+          "criterion0",
+          "criterion1",
+          "criterion2",
+          "duration",
+          "repeat",
+          "parts",
+        ].includes(k)
+      ) {
+        if (x === "") delete v[k];
+        else v[k] = Number(x);
       } else v[k] = k in num ? Number(x) : x.trim();
     }
     if (v.kind === "event") {
-      const hit = list("event").find(
-        (r) => r.id !== v.id && r.date === v.date && r.time === v.time,
-      );
-      if (hit && confirmed !== stamp(v)) {
-        setConflict(stamp(v));
-        return fail("Horaire déjà pris");
+      const n = v.repeat || 1;
+      delete v.repeat;
+      const group = series(v, n, id);
+      try {
+        const key = JSON.stringify([v.date, v.time, v.zone, v.duration, n]);
+        for (const row of group) instant(row);
+        if (
+          group.some((row) => list("event").some((old) => overlap(old, row))) &&
+          confirmed !== key
+        ) {
+          setConflict(key);
+          return fail("Horaire déjà pris");
+        }
+      } catch {
+        return fail("Heure inexistante");
+      }
+      return store(...group);
+    }
+    if (v.kind === "cash") {
+      const n = v.parts || 1;
+      delete v.parts;
+      if (v.type !== "Facture") {
+        if (n > 1 || v.partial || v.paid)
+          return fail("Vérifiez les données et les doublons");
+        delete v.partial;
+      } else if (v.amount <= 0 || (v.partial || 0) >= cents(v.amount))
+        return fail("Vérifiez les données et les doublons");
+      if (n > 1) {
+        let bills;
+        try {
+          bills = splitBill(v, n, id);
+        } catch {
+          return fail("Vérifiez les données et les doublons");
+        }
+        return store(...bills);
       }
     }
     if (v.kind === "goal" && v.body?.trim()) {
@@ -733,11 +836,7 @@ export function App() {
       if (ok) pick(v.id);
       return;
     }
-    if (
-      v.kind === "goal" &&
-      (v.body !== modal.body || modal.progress !== v.progress)
-    )
-      v.checked = [];
+    if (v.kind === "goal" && !v.body?.trim()) v.checked = [];
     if (
       v.kind === "club" &&
       (!modal.id || v.title !== modal.title || v.email !== modal.email)
@@ -795,6 +894,28 @@ export function App() {
         </i>
         <div className="grow">
           <strong dir="auto">{t(r.title)}</strong>
+          {r.kind === "cash" && (
+            <Bill
+              {...{ r, t, store, lang, list }}
+              canEdit={!r.archive && writable("cash")}
+            />
+          )}
+          {r.kind === "deal" && (
+            <Receipt
+              {...{ r, t, store, saveFile }}
+              canEdit={!r.archive && writable("deal")}
+            />
+          )}
+          {r.kind === "apply" && r.decisions && (
+            <details className="extra">
+              <summary>{t("Historique des décisions")}</summary>
+              {r.decisions.map((x, i) => (
+                <small key={i}>
+                  {x.date.slice(0, 10)} · {t(x.status)} · {t(x.role)}
+                </small>
+              ))}
+            </details>
+          )}
           {urgency(r) && (
             <span
               className={"flag " + (urgency(r) === "En retard" ? "late" : "")}
@@ -802,10 +923,9 @@ export function App() {
               {t(urgency(r))}
             </span>
           )}
-          {r.kind === "event" &&
-            list("event").some(
-              (x) => x.id !== r.id && stamp(x) === stamp(r),
-            ) && <span className="flag late">{t("Séances simultanées")}</span>}
+          {r.kind === "event" && list("event").some((x) => overlap(x, r)) && (
+            <span className="flag late">{t("Séances simultanées")}</span>
+          )}
           <small>
             {[
               r.kind === "msg" && t(r.sender || "Administrateur"),
@@ -814,6 +934,11 @@ export function App() {
               r.type && t(r.type),
               r.date && fmt(r.date),
               r.time,
+              r.zone,
+              r.duration && r.duration + " min",
+              r.competition,
+              r.effort != null &&
+                t("Effort ressenti sur 10") + " · " + r.effort,
               r.place && t(r.place),
               r.status && t(r.status),
               r.position && t(r.position),
@@ -885,7 +1010,7 @@ export function App() {
           {!checks.length && r.body && <p className="wrap">{r.body}</p>}
           {r.progress != null && <progress value={r.progress} max="100" />}
           {r.file && (
-            <a href={r.file} download={r.filename}>
+            <a href={scoped(r.file)} download={r.filename}>
               {r.filename}
             </a>
           )}
@@ -1207,9 +1332,7 @@ export function App() {
               <div>
                 <strong dir="auto">{t(r.title)}</strong>
                 {r.kind === "event" &&
-                  list("event").some(
-                    (x) => x.id !== r.id && stamp(x) === stamp(r),
-                  ) && (
+                  list("event").some((x) => overlap(x, r)) && (
                     <span className="flag late">
                       {t("Séances simultanées")}
                     </span>
@@ -1366,8 +1489,8 @@ export function App() {
   );
   const money = (kind) =>
     list("cash")
-      .filter((x) => !outstanding(x) && (x.type === "Dépenses") === kind)
-      .reduce((a, r) => a + r.amount, 0);
+      .filter((x) => (x.type === "Dépenses") === kind)
+      .reduce((a, r) => a + received(r), 0) / 100;
   const allowed = person.status === "Majeur" && person.share === "Visible";
   const compatible = list("offer").filter(
     (x) =>
@@ -1528,6 +1651,22 @@ export function App() {
   );
   const records = (
     <>
+      {tab === "event" && writable("event") && (
+        <CalendarInput
+          key={person.id + rev}
+          t={t}
+          rows={data.rows.filter(
+            (x) => x.kind === "event" && x.who === person.id,
+          )}
+          who={person.id}
+          id={id}
+          store={store}
+        />
+      )}
+      {tab === "scout" && <Compare rows={list("scout")} t={t} />}
+      {tab === "perf" && (
+        <Load key={person.id} rows={list("perf")} t={t} day={day} />
+      )}
       {tab === "event" && (
         <Week
           {...{ day, fmt, t, selected, setDate, offset, setOffset }}
@@ -1538,7 +1677,7 @@ export function App() {
         {...{ tab, list, t, alerts, matches, lang, select, filter, urgency }}
       />
       {tab === "cash" && (
-        <small>{t("Factures non encaissées exclues du solde.")}</small>
+        <small>{t("Seuls les versements reçus sont comptabilisés.")}</small>
       )}
       {tab === "perf" && (
         <>
@@ -1558,7 +1697,7 @@ export function App() {
                   money(false) - money(true),
                   list("cash")
                     .filter(outstanding)
-                    .reduce((a, r) => a + r.amount, 0),
+                    .reduce((a, r) => a + remains(r), 0) / 100,
                 ][i].toLocaleString(lang, {
                   style: "currency",
                   currency: "EUR",
@@ -1742,6 +1881,7 @@ export function App() {
   const admin = (
     <>
       {owner && <Accounts data={data} busy={busy} save={save} t={t} />}
+      {owner && <Organizations t={t} />}
       {pref}
       <section className="panel">
         {heading("Journal des activités")}
@@ -1977,6 +2117,11 @@ export function App() {
             <div>
               <h1>{t(nav[tab][0])}</h1>
               <small>
+                {org && (
+                  <bdi>
+                    {t("Organisations")} · {orgName || org.slice(0, 8)} ·{" "}
+                  </bdi>
+                )}
                 {t("Données fictives")} · {person.name} ·{" "}
                 <span className="sync">
                   {" "}
@@ -1996,6 +2141,13 @@ export function App() {
               : toolbar}
           </div>
           {error && !modal && <p role="alert">{t(error)}</p>}
+          <Reminders
+            t={t}
+            rows={rows}
+            person={person}
+            tick={tick}
+            show={tab === "prefs"}
+          />
           {content}
         </div>
       </main>
@@ -2157,6 +2309,7 @@ export function App() {
                 </label>
               );
             })}
+            <Extra m={modal} list={list} t={t} />
             {error && <p role="alert">{t(error)}</p>}
             {conflict && (
               <label className="consent">

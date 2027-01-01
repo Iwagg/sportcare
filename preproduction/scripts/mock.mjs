@@ -18,9 +18,31 @@ export function fixture() {
       },
     },
   };
+  const orgs = new Map();
   const rpc = async (url, options) => {
     if (!url.startsWith(env.SPORTCARE_URL)) throw Error("Unexpected request");
-    const { replacement, expected_version } = JSON.parse(options.body);
+    const { replacement, expected_version, org, action, label_in } = JSON.parse(
+      options.body,
+    );
+    if (action === "list")
+      return Response.json([...orgs].map(([id, x]) => ({ id, name: x.name })));
+    if (action === "create") {
+      if ([...orgs.values()].some((x) => x.name === label_in))
+        return Response.json({ conflict: true });
+      orgs.set(org, { version: 0, payload: null, name: label_in });
+      return Response.json({ id: org });
+    }
+    if (org) {
+      const o = orgs.get(org);
+      if (!o) return Response.json({ missing: true });
+      if (action === "save") {
+        if (expected_version !== o.version)
+          return Response.json({ conflict: true });
+        o.version++;
+        o.payload = structuredClone(replacement);
+      }
+      return Response.json(o);
+    }
     if (replacement) {
       if (version !== expected_version)
         return Response.json({ conflict: true });

@@ -1,3 +1,4 @@
+import { received, remains } from "./operations";
 import React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 export function weekDays(day, offset) {
@@ -110,12 +111,22 @@ export function csv(rows, t) {
   return (
     "\uFEFF" +
     [
-      ["Date", "Titre", "Type", "Montant en euros", "Statut"].map(t),
+      [
+        "Date",
+        "Titre",
+        "Type",
+        "Montant en euros",
+        "Reçu",
+        "Reste",
+        "Statut",
+      ].map(t),
       ...rows.map((r) => [
         r.date,
         r.title,
         t(r.type),
         r.amount,
+        r.type === "Facture" ? received(r) / 100 : "",
+        r.type === "Facture" ? remains(r) / 100 : "",
         r.type === "Facture" ? t(r.paid ? "Encaissée" : "À encaisser") : "",
       ]),
     ]

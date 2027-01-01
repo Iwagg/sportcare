@@ -1,3 +1,4 @@
+import { scoped } from "./scope";
 import React, { useState, useEffect, useRef } from "react";
 export function Player({ r, t, store }) {
   const ref = useRef(),
@@ -6,7 +7,7 @@ export function Player({ r, t, store }) {
   useEffect(() => {
     let u,
       live = true;
-    fetch(r.file)
+    fetch(scoped(r.file))
       .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject()))
       .then((b) => {
         if (live) {

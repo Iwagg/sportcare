@@ -1495,3 +1495,94 @@ form label {
     text-overflow: ellipsis;
   }
 }
+.extra {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.extra p,
+.extra small {
+  line-height: 1.55;
+}
+.extra summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+  padding-block: 8px;
+}
+.extra input,
+.extra select,
+.extra button {
+  max-width: 100%;
+  min-height: 44px;
+}
+.extra input[type="number"] {
+  width: 9rem;
+}
+.extra .toolbar {
+  margin-block: 8px;
+}
+.extra a {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--green);
+}
+.extra a[aria-current] {
+  background: var(--soft);
+  font-weight: 700;
+}
+.extra details {
+  display: block;
+}
+.extra label {
+  display: grid;
+  gap: 6px;
+}
+.candidate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+}
+.candidate > strong {
+  flex: 1.6 1 124px;
+}
+.candidate > div {
+  flex: 1 1 78px;
+  min-width: 0;
+}
+.candidate progress {
+  accent-color: var(--green);
+  height: 6px;
+  margin-block: 5px;
+}
+@media (max-width: 680px) {
+  .candidate > strong {
+    flex: 0 0 100%;
+  }
+  .candidate > div {
+    flex: 1 1 42%;
+  }
+  .extra .toolbar > * {
+    max-width: 100%;
+  }
+  .extra select {
+    width: 100%;
+  }
+}
+@media (max-width: 580px) {
+  header {
+    grid-template-columns: 40px 40px minmax(72px, 1fr) 44px minmax(0, 1.15fr);
+    column-gap: 5px;
+  }
+  header .notif {
+    justify-self: center;
+  }
+  header select {
+    overflow: hidden;
+  }
+}
